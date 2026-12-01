@@ -60,12 +60,13 @@ bash scripts/deploy-vm.sh --skip-pull
 
 ---
 
-## 3. Seed dữ liệu Admin/RBAC lần đầu (chỉ chạy 1 lần)
+## 3. Seed dữ liệu Admin/RBAC & Reporting lần đầu (chỉ chạy 1 lần)
 
-Do cơ chế bảo mật `SEC-12` chặn `seed.ts` khi `NODE_ENV=production`, sau khi toàn bộ container đã chạy khỏe, chạy lệnh sau **1 lần duy nhất** để tạo role, permission và tài khoản Admin mặc định:
+Do cơ chế bảo mật `SEC-12` chặn `seed.ts` của `identity-service` khi `NODE_ENV=production`, sau khi toàn bộ container đã chạy khỏe, chạy lệnh sau **1 lần duy nhất** để tạo role, permission và tài khoản Admin mặc định (lưu ý `reporting-service` đã được `deploy-vm.sh` tự động seed sẵn, vẫn có thể chạy lại idempotent):
 
 ```bash
-docker compose --env-file .env.prod -f docker-compose.prod.yml exec -e NODE_ENV=development identity-service pnpm run db:seed
+docker compose --env-file .env.prod -f docker-compose.prod.yml exec -e NODE_ENV=development identity-service ./node_modules/.bin/tsx prisma/seed.ts
+docker compose --env-file .env.prod -f docker-compose.prod.yml exec reporting-service ./node_modules/.bin/tsx prisma/seed.ts
 ```
 
 > Ngay sau khi đăng nhập lần đầu trên Frontend, hãy đổi mật khẩu Admin mặc định.
@@ -77,9 +78,11 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml exec -e NODE_ENV=
 Trong **Vercel → Project Settings → Environment Variables**, thêm:
 
 ```env
-NEXT_PUBLIC_API_BASE_URL=https://smart-ppe-api.eastasia.cloudapp.azure.com/api/v1
+NEXT_PUBLIC_API_BASE_URL=https://fe-ppe.vercel.app/api/v1
 NEXT_PUBLIC_APP_URL=https://fe-ppe.vercel.app
 AI_ENGINE_URL=https://smart-ppe-api.eastasia.cloudapp.azure.com
+TRAEFIK_PING_URL=https://smart-ppe-api.eastasia.cloudapp.azure.com/api/v1/health
+MINIO_HEALTH_URL=https://smart-ppe-api.eastasia.cloudapp.azure.com/minio/health/live
 ```
 
 Sau khi deploy Vercel xong, nếu URL thật của Vercel khác `https://fe-ppe.vercel.app` (VD: `https://fe-ppe-abc123.vercel.app`):

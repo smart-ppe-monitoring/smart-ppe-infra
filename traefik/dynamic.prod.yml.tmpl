@@ -23,8 +23,8 @@ http:
     # ── 2. Global Rate Limiting ───────────────────────────────────────────────
     global-ratelimit:
       rateLimit:
-        average: 100
-        burst: 200
+        average: 200
+        burst: 400
         sourceCriterion:
           ipStrategy:
             depth: 0
@@ -188,9 +188,9 @@ http:
         - request-id
         - inject-gateway-secret
 
-    # 7. AI Vision Live Service (:8000) - MJPEG stream & Live controls
+    # 7. AI Vision Live Service (:8000) - MJPEG stream, models & health
     ai-live:
-      rule: "Host(`__API_DOMAIN__`) && PathPrefix(`/api/live`)"
+      rule: "Host(`__API_DOMAIN__`) && (PathPrefix(`/api/live`) || Path(`/api/models`) || Path(`/health`))"
       entryPoints:
         - websecure
       tls:
@@ -203,9 +203,9 @@ http:
         - security-headers
         - request-id
 
-    # 8. MinIO Presigned Evidence Path-Style Proxy (:9000)
+    # 8. MinIO Presigned Evidence Path-Style Proxy & Health (:9000)
     minio-evidences:
-      rule: "Host(`__API_DOMAIN__`) && (PathPrefix(`/ppe-evidences`) || PathPrefix(`/smart-ppe-evidence`))"
+      rule: "Host(`__API_DOMAIN__`) && (PathPrefix(`/ppe-evidences`) || PathPrefix(`/smart-ppe-evidence`) || Path(`/minio/health/live`))"
       entryPoints:
         - websecure
       tls:

@@ -195,7 +195,7 @@ services:
       - REDIS_ENABLED=true
       - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
-      - TRUST_PROXY=1
+      - TRUST_PROXY=${TRUST_PROXY:-1}
     depends_on:
       ppe-postgres:
         condition: service_healthy
@@ -228,7 +228,7 @@ services:
       - REDIS_ENABLED=true
       - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
-      - TRUST_PROXY=1
+      - TRUST_PROXY=${TRUST_PROXY:-1}
     depends_on:
       ppe-postgres:
         condition: service_healthy
@@ -259,7 +259,7 @@ services:
       - REDIS_ENABLED=true
       - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
-      - TRUST_PROXY=1
+      - TRUST_PROXY=${TRUST_PROXY:-1}
     depends_on:
       ppe-postgres:
         condition: service_healthy
@@ -298,7 +298,7 @@ services:
       - REDIS_ENABLED=true
       - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
-      - TRUST_PROXY=1
+      - TRUST_PROXY=${TRUST_PROXY:-1}
     depends_on:
       ppe-postgres:
         condition: service_healthy
@@ -340,7 +340,7 @@ services:
       - REDIS_ENABLED=true
       - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
-      - TRUST_PROXY=1
+      - TRUST_PROXY=${TRUST_PROXY:-1}
     depends_on:
       ppe-postgres:
         condition: service_healthy
@@ -371,7 +371,7 @@ services:
       - REDIS_ENABLED=true
       - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
-      - TRUST_PROXY=1
+      - TRUST_PROXY=${TRUST_PROXY:-1}
     depends_on:
       ppe-postgres:
         condition: service_healthy
@@ -406,7 +406,7 @@ services:
       - REDIS_ENABLED=true
       - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
-      - TRUST_PROXY=1
+      - TRUST_PROXY=${TRUST_PROXY:-1}
     depends_on:
       ppe-postgres:
         condition: service_healthy
@@ -440,6 +440,7 @@ services:
       - INCIDENT_SERVICE_URL=http://incident-service:8893
       - CAMERA_SERVICE_URL=http://camera-service:8892
       - SITE_SERVICE_URL=http://site-service:8891
+      - REPORTING_SERVICE_URL=http://reporting-service:8894
       - IDENTITY_SERVICE_URL=http://identity-service:9999
       - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
       - JWT_PUBLIC_KEY_PATH=/app/keys/public.key.pem
@@ -453,6 +454,9 @@ services:
       - LIVE_DISPATCH_ENABLED=${LIVE_DISPATCH_ENABLED:-true}
       - AI_AUTO_SYNC_ENABLED=${AI_AUTO_SYNC_ENABLED:-true}
       - AI_CAMERA_SYNC_INTERVAL_S=${AI_CAMERA_SYNC_INTERVAL_S:-15}
+      - AI_TELEMETRY_ENABLED=${AI_TELEMETRY_ENABLED:-true}
+      - AI_TELEMETRY_PUSH_INTERVAL_S=${AI_TELEMETRY_PUSH_INTERVAL_S:-30}
+      - YOLO_MODEL_PATH=${YOLO_MODEL_PATH:-models/yolo11s_joint_phase3.pt}
       - LIVE_MAX_SESSIONS=${LIVE_MAX_SESSIONS:-4}
       - AI_ALLOWED_HOSTS=localhost,127.0.0.1,ai-service,${API_DOMAIN}
       - LIVE_ALLOWED_RTSP_HOSTS=${LIVE_ALLOWED_RTSP_HOSTS:-}
@@ -464,6 +468,8 @@ services:
       site-service:
         condition: service_started
       incident-service:
+        condition: service_started
+      reporting-service:
         condition: service_started
       ppe-kafka:
         condition: service_healthy

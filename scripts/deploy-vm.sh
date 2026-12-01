@@ -277,6 +277,9 @@ for svc in "${NODE_SERVICES[@]}"; do
   dc exec -T "${svc}" ./node_modules/.bin/prisma migrate deploy
 done
 
+log "Seeding reporting-service default templates and AI model metadata..."
+dc exec -T reporting-service ./node_modules/.bin/tsx prisma/seed.ts
+
 # ── 11. Summary & quick check ────────────────────────────────────────────────
 log "Container status:"
 dc ps
@@ -293,14 +296,17 @@ cat <<EOF
  API Gateway (HTTPS): https://${API_DOMAIN}
  Swagger Docs:        https://${API_DOMAIN}/api/docs
  AI Live Stream:      https://${API_DOMAIN}/api/live/...
+ AI Models & Health:  https://${API_DOMAIN}/api/models | /health
  Frontend (CORS):     ${FRONTEND_URL}
 
  NEXT STEPS:
  1. Seed initial Admin & RBAC data once (see DEPLOY_AZURE.md):
-    docker compose --env-file .env.prod -f docker-compose.prod.yml exec -e NODE_ENV=development identity-service pnpm run db:seed
+    docker compose --env-file .env.prod -f docker-compose.prod.yml exec -e NODE_ENV=development identity-service ./node_modules/.bin/tsx prisma/seed.ts
  2. Configure Vercel env vars for fe-ppe:
-    NEXT_PUBLIC_API_BASE_URL=https://${API_DOMAIN}/api/v1
+    NEXT_PUBLIC_API_BASE_URL=${FRONTEND_URL}/api/v1
     NEXT_PUBLIC_APP_URL=${FRONTEND_URL}
     AI_ENGINE_URL=https://${API_DOMAIN}
+    TRAEFIK_PING_URL=https://${API_DOMAIN}/api/v1/health
+    MINIO_HEALTH_URL=https://${API_DOMAIN}/minio/health/live
 ================================================================================
 EOF
