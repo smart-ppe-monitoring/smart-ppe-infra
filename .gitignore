@@ -1,8 +1,10 @@
 .env
 .env.*
 !.env.example
+!.env.prod.example
 *.log
 traefik_certs/
+traefik/generated/
 acme.json
 data/
 .DS_Store

@@ -1,0 +1,306 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# =============================================================================
+# Smart PPE Monitoring — Azure Ubuntu VM Production Bootstrap & Deploy Script
+# Usage:
+#   bash scripts/deploy-vm.sh [--skip-pull]
+# =============================================================================
+
+SKIP_PULL=false
+if [[ "${1:-}" == "--skip-pull" ]]; then
+  SKIP_PULL=true
+fi
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+INFRA_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+WORKSPACE_DIR="$(cd "${INFRA_DIR}/.." && pwd)"
+
+ENV_EXAMPLE="${INFRA_DIR}/.env.prod.example"
+ENV_FILE="${INFRA_DIR}/.env.prod"
+COMPOSE_FILE="${INFRA_DIR}/docker-compose.prod.yml"
+GIT_ORG="https://github.com/smart-ppe-monitoring"
+GIT_BRANCH="${GIT_BRANCH:-develop}"
+
+SIBLING_REPOS=(
+  "smart-ppe-identity-service"
+  "smart-ppe-site-service"
+  "smart-ppe-camera-service"
+  "smart-ppe-incident-service"
+  "smart-ppe-media-service"
+  "smart-ppe-reporting-service"
+  "smart-ppe-notification-service"
+  "smart-ppe-ai-service"
+  "smart-ppe-shared-contracts"
+)
+
+SATELLITE_SERVICES=(
+  "site"
+  "camera"
+  "incident"
+  "media"
+  "reporting"
+  "notification"
+)
+
+log() {
+  echo "[deploy-vm] $*"
+}
+
+die() {
+  echo "[deploy-vm] ERROR: $*" >&2
+  exit 1
+}
+
+# Wrapper for docker compose so it works both before and after group re-login
+dc() {
+  if docker info >/dev/null 2>&1; then
+    docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" "$@"
+  else
+    sudo docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" "$@"
+  fi
+}
+
+# ── 1. Install Docker Engine + Compose Plugin on Ubuntu if missing ────────────
+if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
+  log "Installing Docker Engine and Docker Compose plugin..."
+  sudo apt-get update -y
+  sudo apt-get install -y ca-certificates curl gnupg openssl python3 git
+  sudo install -m 0755 -d /etc/apt/keyrings
+  if [[ ! -f /etc/apt/keyrings/docker.asc ]]; then
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo tee /etc/apt/keyrings/docker.asc >/dev/null
+    sudo chmod a+r /etc/apt/keyrings/docker.asc
+  fi
+  ARCH="$(dpkg --print-architecture)"
+  CODENAME="$(. /etc/os-release && echo "${VERSION_CODENAME}")"
+  echo \
+    "deb [arch=${ARCH} signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${CODENAME} stable" | \
+    sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+  sudo apt-get update -y
+  sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  sudo systemctl enable --now docker
+  if id -nG "${USER}" | grep -qwv docker; then
+    sudo usermod -aG docker "${USER}" || true
+  fi
+else
+  # Ensure openssl & python3 exist
+  if ! command -v openssl >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
+    sudo apt-get update -y
+    sudo apt-get install -y openssl python3 git
+  fi
+fi
+
+# ── 2. Ensure 4 GB Swap exists to prevent OOM on YOLO / builds ───────────────
+if [[ "$(free -m | awk '/^Swap:/ {print $2}')" -eq 0 ]]; then
+  log "Creating 4 GB swapfile at /swapfile..."
+  sudo fallocate -l 4G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=4096 status=progress
+  sudo chmod 600 /swapfile
+  sudo mkswap /swapfile
+  sudo swapon /swapfile
+  if ! grep -q '^/swapfile ' /etc/fstab; then
+    echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
+  fi
+else
+  log "Swap already configured."
+fi
+
+# ── 3. Clone or pull all 9 sibling repositories ──────────────────────────────
+if [[ "${SKIP_PULL}" == "false" ]]; then
+  log "Syncing sibling repositories (branch: ${GIT_BRANCH})..."
+  for repo in "${SIBLING_REPOS[@]}"; do
+    target="${WORKSPACE_DIR}/${repo}"
+    if [[ -d "${target}/.git" ]]; then
+      log "Pulling ${repo}..."
+      git -C "${target}" fetch origin "${GIT_BRANCH}"
+      git -C "${target}" checkout "${GIT_BRANCH}"
+      git -C "${target}" pull --ff-only origin "${GIT_BRANCH}"
+    else
+      log "Cloning ${repo}..."
+      git clone -b "${GIT_BRANCH}" "${GIT_ORG}/${repo}.git" "${target}"
+    fi
+  done
+else
+  log "Skipping git clone/pull (--skip-pull)."
+fi
+
+# ── 4. Bootstrap .env.prod from .env.prod.example if missing ─────────────────
+if [[ ! -f "${ENV_FILE}" ]]; then
+  [[ -f "${ENV_EXAMPLE}" ]] || die "Missing ${ENV_EXAMPLE}"
+  log "Creating ${ENV_FILE} with generated secrets..."
+  python3 - "${ENV_EXAMPLE}" "${ENV_FILE}" <<'PYEOF'
+import secrets
+import sys
+
+src_path, dst_path = sys.argv[1], sys.argv[2]
+out_lines = []
+with open(src_path, "r", encoding="utf-8") as f:
+    for line in f:
+        if "=" in line and not line.lstrip().startswith("#"):
+            key, val = line.split("=", 1)
+            if val.strip() == "CHANGE_ME_AUTO_GENERATED":
+                # Hex-only secrets avoid URL parsing issues in PostgreSQL DSNs
+                token_len = 16 if (key.endswith("_PASS") or key.endswith("_PASSWORD")) else 32
+                line = f"{key}={secrets.token_hex(token_len)}\n"
+        out_lines.append(line)
+
+with open(dst_path, "w", encoding="utf-8", newline="\n") as f:
+    f.writelines(out_lines)
+PYEOF
+  chmod 600 "${ENV_FILE}"
+  log "Generated ${ENV_FILE}. Please set LETSENCRYPT_EMAIL in ${ENV_FILE} and re-run!"
+  exit 0
+fi
+
+# ── 5. Load & validate .env.prod ─────────────────────────────────────────────
+set -a
+# shellcheck disable=SC1090
+source "${ENV_FILE}"
+set +a
+
+[[ -n "${API_DOMAIN:-}" ]] || die "API_DOMAIN is required in .env.prod"
+[[ -n "${FRONTEND_URL:-}" ]] || die "FRONTEND_URL is required in .env.prod"
+[[ ${#GATEWAY_INTERNAL_SECRET} -ge 32 ]] || die "GATEWAY_INTERNAL_SECRET must be >= 32 chars in .env.prod"
+
+if [[ -z "${LETSENCRYPT_EMAIL:-}" ]] || [[ "${LETSENCRYPT_EMAIL}" == *"example.com"* ]] || [[ "${LETSENCRYPT_EMAIL}" == *"your-real-email"* ]]; then
+  die "Set a real LETSENCRYPT_EMAIL in ${ENV_FILE} before deploying (Let's Encrypt rejects placeholder emails)."
+fi
+
+if grep -q "CHANGE_ME_AUTO_GENERATED" "${ENV_FILE}"; then
+  die "Found unreplaced CHANGE_ME_AUTO_GENERATED in ${ENV_FILE}. Replace all placeholders first."
+fi
+
+# ── 6. Generate RSA-2048 keypair & distribute public.key.pem to satellites ───
+ID_KEYS_DIR="${WORKSPACE_DIR}/smart-ppe-identity-service/keys"
+PRIV_KEY="${ID_KEYS_DIR}/private.key.pem"
+PUB_KEY="${ID_KEYS_DIR}/public.key.pem"
+mkdir -p "${ID_KEYS_DIR}"
+
+if [[ ! -f "${PRIV_KEY}" || ! -f "${PUB_KEY}" ]]; then
+  log "Generating RS256 2048-bit keypair for Identity Service..."
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "${PRIV_KEY}"
+  openssl rsa -in "${PRIV_KEY}" -pubout -out "${PUB_KEY}"
+fi
+
+# Node/appuser inside containers runs as UID 1000; ensure readable without opening world-write
+chmod 644 "${PUB_KEY}"
+chmod 644 "${PRIV_KEY}"
+
+for svc in "${SATELLITE_SERVICES[@]}"; do
+  svc_keys_dir="${WORKSPACE_DIR}/smart-ppe-${svc}-service/keys"
+  mkdir -p "${svc_keys_dir}"
+  cp "${PUB_KEY}" "${svc_keys_dir}/public.key.pem"
+  chmod 644 "${svc_keys_dir}/public.key.pem"
+done
+log "Distributed public.key.pem to all 6 satellite services."
+
+# ── 7. Render production Traefik configs into traefik/generated/ ──────────────
+GEN_DIR="${INFRA_DIR}/traefik/generated"
+mkdir -p "${GEN_DIR}"
+
+python3 - "${INFRA_DIR}/traefik/traefik.prod.yml.tmpl" "${GEN_DIR}/traefik.prod.yml" \
+  "${INFRA_DIR}/traefik/dynamic.prod.yml.tmpl" "${GEN_DIR}/dynamic.prod.yml" <<'PYEOF'
+import os
+import sys
+
+t_src, t_dst, d_src, d_dst = sys.argv[1:5]
+replacements = {
+    "__LETSENCRYPT_EMAIL__": os.environ["LETSENCRYPT_EMAIL"],
+    "__API_DOMAIN__": os.environ["API_DOMAIN"],
+    "__FRONTEND_URL__": os.environ["FRONTEND_URL"],
+    "__GATEWAY_INTERNAL_SECRET__": os.environ["GATEWAY_INTERNAL_SECRET"],
+}
+
+for src, dst in ((t_src, t_dst), (d_src, d_dst)):
+    with open(src, "r", encoding="utf-8") as f:
+        content = f.read()
+    for k, v in replacements.items():
+        content = content.replace(k, v)
+    with open(dst, "w", encoding="utf-8", newline="\n") as f:
+        f.write(content)
+PYEOF
+
+chmod 600 "${GEN_DIR}/dynamic.prod.yml"
+chmod 644 "${GEN_DIR}/traefik.prod.yml"
+log "Rendered Traefik configs in ${GEN_DIR}."
+
+# ── 8. Start infra tier, sync DB user passwords, and ensure MinIO bucket ─────
+log "Starting core infrastructure (postgres, redis, kafka, minio)..."
+dc up -d ppe-postgres ppe-redis ppe-kafka ppe-kafka-init ppe-minio
+
+log "Waiting for PostgreSQL to become healthy..."
+for _ in $(seq 1 30); do
+  if dc exec -T ppe-postgres pg_isready -U "${PPE_POSTGRES_USER:-postgres}" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 2
+done
+dc exec -T ppe-postgres pg_isready -U "${PPE_POSTGRES_USER:-postgres}" >/dev/null 2>&1 || die "PostgreSQL did not become healthy in time."
+
+log "Syncing per-service PostgreSQL passwords from .env.prod..."
+dc exec -T ppe-postgres psql -v ON_ERROR_STOP=1 -U "${PPE_POSTGRES_USER:-postgres}" <<SQL
+ALTER USER ppe_identity_user WITH PASSWORD '${PPE_IDENTITY_DB_PASS}';
+ALTER USER ppe_site_user WITH PASSWORD '${PPE_SITE_DB_PASS}';
+ALTER USER ppe_camera_user WITH PASSWORD '${PPE_CAMERA_DB_PASS}';
+ALTER USER ppe_incident_user WITH PASSWORD '${PPE_INCIDENT_DB_PASS}';
+ALTER USER ppe_media_user WITH PASSWORD '${PPE_MEDIA_DB_PASS}';
+ALTER USER ppe_reporting_user WITH PASSWORD '${PPE_REPORTING_DB_PASS}';
+ALTER USER ppe_notification_user WITH PASSWORD '${PPE_NOTIFICATION_DB_PASS}';
+SQL
+
+BUCKET_NAME="${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}"
+log "Ensuring MinIO bucket '${BUCKET_NAME}' exists..."
+for _ in $(seq 1 15); do
+  if dc exec -T ppe-minio mc alias set local http://127.0.0.1:9000 "${PPE_MINIO_ROOT_USER}" "${PPE_MINIO_ROOT_PASSWORD}" >/dev/null 2>&1; then
+    dc exec -T ppe-minio mc mb --ignore-existing "local/${BUCKET_NAME}" >/dev/null 2>&1 || true
+    break
+  fi
+  sleep 2
+done
+
+# ── 9. Build and start all microservices + AI service + Traefik ──────────────
+log "Building and starting all containers..."
+dc up -d --build --remove-orphans
+
+# ── 10. Run Prisma migrations across all 7 Node microservices ────────────────
+log "Running Prisma migrations on all 7 microservice databases..."
+NODE_SERVICES=(
+  "identity-service"
+  "site-service"
+  "camera-service"
+  "incident-service"
+  "media-service"
+  "reporting-service"
+  "notification-service"
+)
+for svc in "${NODE_SERVICES[@]}"; do
+  log "Migrating ${svc}..."
+  dc exec -T "${svc}" ./node_modules/.bin/prisma migrate deploy
+done
+
+# ── 11. Summary & quick check ────────────────────────────────────────────────
+log "Container status:"
+dc ps
+
+log "Testing HTTPS health endpoint (may take ~15s on first boot for Let's Encrypt cert)..."
+sleep 5
+curl -fsS "https://${API_DOMAIN}/api/v1/health" && echo "" || log "Healthcheck not yet ready — check: docker compose --env-file .env.prod -f docker-compose.prod.yml logs -f traefik identity-service"
+
+cat <<EOF
+
+================================================================================
+ DEPLOYMENT FINISHED
+================================================================================
+ API Gateway (HTTPS): https://${API_DOMAIN}
+ Swagger Docs:        https://${API_DOMAIN}/api/docs
+ AI Live Stream:      https://${API_DOMAIN}/api/live/...
+ Frontend (CORS):     ${FRONTEND_URL}
+
+ NEXT STEPS:
+ 1. Seed initial Admin & RBAC data once (see DEPLOY_AZURE.md):
+    docker compose --env-file .env.prod -f docker-compose.prod.yml exec -e NODE_ENV=development identity-service pnpm run db:seed
+ 2. Configure Vercel env vars for fe-ppe:
+    NEXT_PUBLIC_API_BASE_URL=https://${API_DOMAIN}/api/v1
+    NEXT_PUBLIC_APP_URL=${FRONTEND_URL}
+    AI_ENGINE_URL=https://${API_DOMAIN}
+================================================================================
+EOF

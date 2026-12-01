@@ -1,0 +1,475 @@
+# =============================================================================
+# SMART PPE MONITORING - PRODUCTION DOCKER COMPOSE (AZURE VM)
+# =============================================================================
+# Khoi chay thong qua script tu dong:
+#   bash scripts/deploy-vm.sh
+# Hoac chay thu cong sau khi da render traefik/generated/*.yml va tao keys/:
+#   docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+# =============================================================================
+
+networks:
+  ppe_infra_net:
+    name: ppe_infra_net
+    driver: bridge
+
+volumes:
+  ppe_pgdata:
+    driver: local
+  ppe_kafka_data:
+    driver: local
+  ppe_minio_data:
+    driver: local
+  ppe_redis_data:
+    driver: local
+  ppe_traefik_certs:
+    driver: local
+  ppe_ai_data:
+    driver: local
+
+services:
+  # ─────────────────────────────────────────────────────────────────────────────
+  # TANG 1: HA TANG DUNG CHUNG (KHONG EXPOSE PORT NOI BO RA INTERNET)
+  # ─────────────────────────────────────────────────────────────────────────────
+
+  ppe-postgres:
+    image: postgres:16-alpine
+    container_name: ppe_postgres
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: 1.5
+    environment:
+      POSTGRES_USER: ${PPE_POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${PPE_POSTGRES_PASSWORD:?PPE_POSTGRES_PASSWORD must be set}
+      TZ: "Asia/Ho_Chi_Minh"
+    volumes:
+      - ppe_pgdata:/var/lib/postgresql/data
+      - ./scripts/init-multiple-dbs.sql:/docker-entrypoint-initdb.d/01-init-multiple-dbs.sql:ro
+      - ./scripts/init-uuidv7.sql:/docker-entrypoint-initdb.d/02-init-uuidv7.sql:ro
+      - ./scripts/fix_defaults.sql:/docker-entrypoint-initdb.d/03-fix-defaults.sql:ro
+    networks:
+      - ppe_infra_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PPE_POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  ppe-redis:
+    image: redis:7-alpine
+    container_name: app_redis
+    restart: unless-stopped
+    mem_limit: 384m
+    cpus: 0.5
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - ppe_redis_data:/data
+    networks:
+      - ppe_infra_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  ppe-kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: ppe_kafka
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: 1.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@ppe-kafka:29093"
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
+      KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:29092,CONTROLLER://0.0.0.0:29093"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://ppe-kafka:29092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    volumes:
+      - ppe_kafka_data:/var/lib/kafka/data
+    networks:
+      - ppe_infra_net
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:29092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  ppe-kafka-init:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: ppe_kafka_init
+    restart: "no"
+    depends_on:
+      ppe-kafka:
+        condition: service_healthy
+    command:
+      - /bin/sh
+      - -c
+      - >
+        kafka-topics --bootstrap-server ppe-kafka:29092
+        --create --if-not-exists
+        --topic ppe.violation.detected
+        --partitions 3
+        --replication-factor 1
+    networks:
+      - ppe_infra_net
+
+  ppe-minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: ppe_minio
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    environment:
+      MINIO_ROOT_USER: ${PPE_MINIO_ROOT_USER:?PPE_MINIO_ROOT_USER must be set}
+      MINIO_ROOT_PASSWORD: ${PPE_MINIO_ROOT_PASSWORD:?PPE_MINIO_ROOT_PASSWORD must be set}
+    command: server /data --console-address ":9001"
+    volumes:
+      - ppe_minio_data:/data
+    networks:
+      - ppe_infra_net
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  traefik:
+    image: traefik:v3.3
+    container_name: app_gateway
+    restart: unless-stopped
+    mem_limit: 384m
+    cpus: 1.0
+    command:
+      - "--configFile=/etc/traefik/traefik.yml"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./traefik/generated/traefik.prod.yml:/etc/traefik/traefik.yml:ro
+      - ./traefik/generated/dynamic.prod.yml:/etc/traefik/dynamic.yml:ro
+      - ppe_traefik_certs:/certs
+    networks:
+      - ppe_infra_net
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # TANG 2: 7 BACKEND MICROSERVICES NODE.JS
+  # ─────────────────────────────────────────────────────────────────────────────
+
+  identity-service:
+    build:
+      context: ../smart-ppe-identity-service
+      dockerfile: Dockerfile
+    container_name: identity_service
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    volumes:
+      - ../smart-ppe-identity-service/keys:/app/keys:ro
+    env_file:
+      - .env.prod
+    environment:
+      - NODE_ENV=production
+      - PORT=9999
+      - IDENTITY_DATABASE_URL=postgresql://ppe_identity_user:${PPE_IDENTITY_DB_PASS:?PPE_IDENTITY_DB_PASS must be set}@ppe-postgres:5432/ppe_identity_db?schema=public
+      - JWT_PRIVATE_KEY=/app/keys/private.key.pem
+      - JWT_PUBLIC_KEY=
+      - REDIS_ENABLED=true
+      - REDIS_HOST=ppe-redis
+      - REDIS_PORT=6379
+      - TRUST_PROXY=1
+    depends_on:
+      ppe-postgres:
+        condition: service_healthy
+      ppe-redis:
+        condition: service_healthy
+    networks:
+      - ppe_infra_net
+
+  site-service:
+    build:
+      context: ../smart-ppe-site-service
+      dockerfile: Dockerfile
+    container_name: site_service
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    volumes:
+      - ../smart-ppe-site-service/keys/public.key.pem:/app/keys/public.key.pem:ro
+    env_file:
+      - .env.prod
+    environment:
+      - NODE_ENV=production
+      - PORT=8891
+      - SITE_PORT=8891
+      - SITE_DATABASE_URL=postgresql://ppe_site_user:${PPE_SITE_DB_PASS:?PPE_SITE_DB_PASS must be set}@ppe-postgres:5432/ppe_site_db?schema=public
+      - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
+      - JWT_PUBLIC_KEY=
+      - CAMERA_SERVICE_URL=http://camera-service:8892
+      - REPORTING_SERVICE_URL=http://reporting-service:8894
+      - REDIS_ENABLED=true
+      - REDIS_HOST=ppe-redis
+      - REDIS_PORT=6379
+      - TRUST_PROXY=1
+    depends_on:
+      ppe-postgres:
+        condition: service_healthy
+      identity-service:
+        condition: service_started
+    networks:
+      - ppe_infra_net
+
+  camera-service:
+    build:
+      context: ../smart-ppe-camera-service
+      dockerfile: Dockerfile
+    container_name: camera_service
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    volumes:
+      - ../smart-ppe-camera-service/keys/public.key.pem:/app/keys/public.key.pem:ro
+    env_file:
+      - .env.prod
+    environment:
+      - NODE_ENV=production
+      - PORT=8892
+      - CAMERA_PORT=8892
+      - CAMERA_DATABASE_URL=postgresql://ppe_camera_user:${PPE_CAMERA_DB_PASS:?PPE_CAMERA_DB_PASS must be set}@ppe-postgres:5432/ppe_camera_db?schema=public
+      - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
+      - JWT_PUBLIC_KEY=
+      - REDIS_ENABLED=true
+      - REDIS_HOST=ppe-redis
+      - REDIS_PORT=6379
+      - TRUST_PROXY=1
+    depends_on:
+      ppe-postgres:
+        condition: service_healthy
+      identity-service:
+        condition: service_started
+    networks:
+      - ppe_infra_net
+
+  incident-service:
+    build:
+      context: ../smart-ppe-incident-service
+      dockerfile: Dockerfile
+    container_name: incident_service
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    volumes:
+      - ../smart-ppe-incident-service/keys/public.key.pem:/app/keys/public.key.pem:ro
+    env_file:
+      - .env.prod
+    environment:
+      - NODE_ENV=production
+      - PORT=8893
+      - INCIDENT_PORT=8893
+      - INCIDENT_DATABASE_URL=postgresql://ppe_incident_user:${PPE_INCIDENT_DB_PASS:?PPE_INCIDENT_DB_PASS must be set}@ppe-postgres:5432/ppe_incident_db?schema=public
+      - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
+      - JWT_PUBLIC_KEY=
+      - IDENTITY_SERVICE_URL=http://identity-service:9999
+      - CAMERA_SERVICE_URL=http://camera-service:8892
+      - NOTIFICATION_SERVICE_URL=http://notification-service:8889
+      - PPE_KAFKA_BROKERS=ppe-kafka:29092
+      - KAFKA_ENABLED=${INCIDENT_KAFKA_ENABLED:-true}
+      - MINIO_ENDPOINT=http://ppe-minio:9000
+      - PPE_MINIO_ENDPOINT=http://ppe-minio:9000
+      - PPE_MINIO_PUBLIC_ENDPOINT=${PPE_MINIO_PUBLIC_ENDPOINT:-https://${API_DOMAIN}}
+      - REDIS_ENABLED=true
+      - REDIS_HOST=ppe-redis
+      - REDIS_PORT=6379
+      - TRUST_PROXY=1
+    depends_on:
+      ppe-postgres:
+        condition: service_healthy
+      ppe-kafka:
+        condition: service_healthy
+      ppe-kafka-init:
+        condition: service_completed_successfully
+      identity-service:
+        condition: service_started
+    networks:
+      - ppe_infra_net
+
+  media-service:
+    build:
+      context: ../smart-ppe-media-service
+      dockerfile: Dockerfile
+    container_name: media_service
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    volumes:
+      - ../smart-ppe-media-service/keys/public.key.pem:/app/keys/public.key.pem:ro
+    env_file:
+      - .env.prod
+    environment:
+      - NODE_ENV=production
+      - PORT=8890
+      - MEDIA_PORT=8890
+      - MEDIA_DATABASE_URL=postgresql://ppe_media_user:${PPE_MEDIA_DB_PASS:?PPE_MEDIA_DB_PASS must be set}@ppe-postgres:5432/ppe_media_db?schema=public
+      - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
+      - JWT_PUBLIC_KEY=
+      - S3_ENDPOINT=http://ppe-minio:9000
+      - S3_PORT=9000
+      - S3_USE_SSL=false
+      - S3_ACCESS_KEY=${PPE_MINIO_ROOT_USER}
+      - S3_SECRET_KEY=${PPE_MINIO_ROOT_PASSWORD}
+      - S3_BUCKET=${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
+      - PPE_MINIO_ENDPOINT=http://ppe-minio:9000
+      - REDIS_ENABLED=true
+      - REDIS_HOST=ppe-redis
+      - REDIS_PORT=6379
+      - TRUST_PROXY=1
+    depends_on:
+      ppe-postgres:
+        condition: service_healthy
+      identity-service:
+        condition: service_started
+    networks:
+      - ppe_infra_net
+
+  reporting-service:
+    build:
+      context: ../smart-ppe-reporting-service
+      dockerfile: Dockerfile
+    container_name: reporting_service
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    volumes:
+      - ../smart-ppe-reporting-service/keys/public.key.pem:/app/keys/public.key.pem:ro
+    env_file:
+      - .env.prod
+    environment:
+      - NODE_ENV=production
+      - PORT=8894
+      - REPORTING_PORT=8894
+      - REPORTING_DATABASE_URL=postgresql://ppe_reporting_user:${PPE_REPORTING_DB_PASS:?PPE_REPORTING_DB_PASS must be set}@ppe-postgres:5432/ppe_reporting_db?schema=public
+      - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
+      - JWT_PUBLIC_KEY=
+      - REDIS_ENABLED=true
+      - REDIS_HOST=ppe-redis
+      - REDIS_PORT=6379
+      - TRUST_PROXY=1
+    depends_on:
+      ppe-postgres:
+        condition: service_healthy
+      identity-service:
+        condition: service_started
+    networks:
+      - ppe_infra_net
+
+  notification-service:
+    build:
+      context: ../smart-ppe-notification-service
+      dockerfile: Dockerfile
+    container_name: notification_service
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    volumes:
+      - ../smart-ppe-notification-service/keys/public.key.pem:/app/keys/public.key.pem:ro
+    env_file:
+      - .env.prod
+    environment:
+      - NODE_ENV=production
+      - PORT=8889
+      - NOTIFICATION_PORT=8889
+      - NOTIFICATION_DATABASE_URL=postgresql://ppe_notification_user:${PPE_NOTIFICATION_DB_PASS:?PPE_NOTIFICATION_DB_PASS must be set}@ppe-postgres:5432/ppe_notification_db?schema=public
+      - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
+      - JWT_PUBLIC_KEY=
+      - IDENTITY_SERVICE_URL=http://identity-service:9999
+      - INCIDENT_SERVICE_URL=http://incident-service:8893
+      - PPE_MINIO_ENDPOINT=http://ppe-minio:9000
+      - PPE_MINIO_BUCKET_EVIDENCES=${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
+      - REDIS_ENABLED=true
+      - REDIS_HOST=ppe-redis
+      - REDIS_PORT=6379
+      - TRUST_PROXY=1
+    depends_on:
+      ppe-postgres:
+        condition: service_healthy
+      ppe-redis:
+        condition: service_healthy
+      identity-service:
+        condition: service_started
+    networks:
+      - ppe_infra_net
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # TANG 3: AI VISION LIVE SERVICE (:8000)
+  # ─────────────────────────────────────────────────────────────────────────────
+
+  ai-service:
+    build:
+      context: ../smart-ppe-ai-service
+      dockerfile: Dockerfile
+    container_name: ai_service
+    restart: unless-stopped
+    mem_limit: 3g
+    cpus: 2.0
+    volumes:
+      - ../smart-ppe-identity-service/keys/public.key.pem:/app/keys/public.key.pem:ro
+      - ppe_ai_data:/data
+    env_file:
+      - .env.prod
+    environment:
+      - PORT=8000
+      - BACKEND_BASE_URL=http://incident-service:8893
+      - INCIDENT_SERVICE_URL=http://incident-service:8893
+      - CAMERA_SERVICE_URL=http://camera-service:8892
+      - SITE_SERVICE_URL=http://site-service:8891
+      - IDENTITY_SERVICE_URL=http://identity-service:9999
+      - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
+      - JWT_PUBLIC_KEY_PATH=/app/keys/public.key.pem
+      - KAFKA_ENABLED=${AI_KAFKA_ENABLED:-true}
+      - KAFKA_BROKER=ppe-kafka:29092
+      - MINIO_ENDPOINT=ppe-minio:9000
+      - MINIO_ACCESS_KEY=${PPE_MINIO_ROOT_USER}
+      - MINIO_SECRET_KEY=${PPE_MINIO_ROOT_PASSWORD}
+      - MINIO_SECURE=false
+      - MINIO_BUCKET=${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
+      - LIVE_DISPATCH_ENABLED=${LIVE_DISPATCH_ENABLED:-true}
+      - AI_AUTO_SYNC_ENABLED=${AI_AUTO_SYNC_ENABLED:-true}
+      - AI_CAMERA_SYNC_INTERVAL_S=${AI_CAMERA_SYNC_INTERVAL_S:-15}
+      - LIVE_MAX_SESSIONS=${LIVE_MAX_SESSIONS:-4}
+      - AI_ALLOWED_HOSTS=localhost,127.0.0.1,ai-service,${API_DOMAIN}
+      - LIVE_ALLOWED_RTSP_HOSTS=${LIVE_ALLOWED_RTSP_HOSTS:-}
+    depends_on:
+      identity-service:
+        condition: service_started
+      camera-service:
+        condition: service_started
+      site-service:
+        condition: service_started
+      incident-service:
+        condition: service_started
+      ppe-kafka:
+        condition: service_healthy
+      ppe-kafka-init:
+        condition: service_completed_successfully
+      ppe-minio:
+        condition: service_healthy
+    networks:
+      - ppe_infra_net
