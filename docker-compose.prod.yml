@@ -116,12 +116,23 @@ services:
     command:
       - /bin/sh
       - -c
-      - >
-        kafka-topics --bootstrap-server ppe-kafka:29092
-        --create --if-not-exists
-        --topic ppe.violation.detected
-        --partitions 3
-        --replication-factor 1
+      - |
+        for topic in \
+          ppe.violation.detected \
+          ppe.incident.created \
+          ppe.incident.assigned \
+          ppe.incident.status_changed \
+          ppe.incident.resolved \
+          ppe.incident.commented \
+          ppe.site.deleted \
+          ppe.zone.deleted \
+          ppe.dead-letter-queue; do
+          kafka-topics --bootstrap-server ppe-kafka:29092 \
+            --create --if-not-exists \
+            --topic "$$topic" \
+            --partitions 3 \
+            --replication-factor 1
+        done
     networks:
       - ppe_infra_net
 
@@ -185,7 +196,8 @@ services:
     volumes:
       - ../smart-ppe-identity-service/keys:/app/keys:ro
     env_file:
-      - .env.prod
+      - path: ${PROD_ENV_FILE:-.env.prod}
+        required: false
     environment:
       - NODE_ENV=production
       - PORT=9999
@@ -215,7 +227,8 @@ services:
     volumes:
       - ../smart-ppe-site-service/keys/public.key.pem:/app/keys/public.key.pem:ro
     env_file:
-      - .env.prod
+      - path: ${PROD_ENV_FILE:-.env.prod}
+        required: false
     environment:
       - NODE_ENV=production
       - PORT=8891
@@ -248,7 +261,8 @@ services:
     volumes:
       - ../smart-ppe-camera-service/keys/public.key.pem:/app/keys/public.key.pem:ro
     env_file:
-      - .env.prod
+      - path: ${PROD_ENV_FILE:-.env.prod}
+        required: false
     environment:
       - NODE_ENV=production
       - PORT=8892
@@ -279,7 +293,8 @@ services:
     volumes:
       - ../smart-ppe-incident-service/keys/public.key.pem:/app/keys/public.key.pem:ro
     env_file:
-      - .env.prod
+      - path: ${PROD_ENV_FILE:-.env.prod}
+        required: false
     environment:
       - NODE_ENV=production
       - PORT=8893
@@ -293,6 +308,7 @@ services:
       - PPE_KAFKA_BROKERS=ppe-kafka:29092
       - KAFKA_ENABLED=${INCIDENT_KAFKA_ENABLED:-true}
       - MINIO_ENDPOINT=http://ppe-minio:9000
+      - MINIO_PUBLIC_ENDPOINT=${PPE_MINIO_PUBLIC_ENDPOINT:-https://${API_DOMAIN}}
       - PPE_MINIO_ENDPOINT=http://ppe-minio:9000
       - PPE_MINIO_PUBLIC_ENDPOINT=${PPE_MINIO_PUBLIC_ENDPOINT:-https://${API_DOMAIN}}
       - REDIS_ENABLED=true
@@ -322,7 +338,8 @@ services:
     volumes:
       - ../smart-ppe-media-service/keys/public.key.pem:/app/keys/public.key.pem:ro
     env_file:
-      - .env.prod
+      - path: ${PROD_ENV_FILE:-.env.prod}
+        required: false
     environment:
       - NODE_ENV=production
       - PORT=8890
@@ -336,7 +353,9 @@ services:
       - S3_ACCESS_KEY=${PPE_MINIO_ROOT_USER}
       - S3_SECRET_KEY=${PPE_MINIO_ROOT_PASSWORD}
       - S3_BUCKET=${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
+      - S3_PUBLIC_ENDPOINT=${PPE_MINIO_PUBLIC_ENDPOINT:-https://${API_DOMAIN}}
       - PPE_MINIO_ENDPOINT=http://ppe-minio:9000
+      - PPE_MINIO_PUBLIC_ENDPOINT=${PPE_MINIO_PUBLIC_ENDPOINT:-https://${API_DOMAIN}}
       - REDIS_ENABLED=true
       - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
@@ -360,13 +379,18 @@ services:
     volumes:
       - ../smart-ppe-reporting-service/keys/public.key.pem:/app/keys/public.key.pem:ro
     env_file:
-      - .env.prod
+      - path: ${PROD_ENV_FILE:-.env.prod}
+        required: false
     environment:
       - NODE_ENV=production
       - PORT=8894
       - REPORTING_PORT=8894
       - REPORTING_DATABASE_URL=postgresql://ppe_reporting_user:${PPE_REPORTING_DB_PASS:?PPE_REPORTING_DB_PASS must be set}@ppe-postgres:5432/ppe_reporting_db?schema=public
       - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
+      - INCIDENT_SERVICE_URL=http://incident-service:8893
+      - CAMERA_SERVICE_URL=http://camera-service:8892
+      - SITE_SERVICE_URL=http://site-service:8891
+      - AI_SERVICE_URL=http://ai-service:8000
       - JWT_PUBLIC_KEY=
       - REDIS_ENABLED=true
       - REDIS_HOST=ppe-redis
@@ -391,7 +415,8 @@ services:
     volumes:
       - ../smart-ppe-notification-service/keys/public.key.pem:/app/keys/public.key.pem:ro
     env_file:
-      - .env.prod
+      - path: ${PROD_ENV_FILE:-.env.prod}
+        required: false
     environment:
       - NODE_ENV=production
       - PORT=8889
@@ -433,7 +458,8 @@ services:
       - ../smart-ppe-identity-service/keys/public.key.pem:/app/keys/public.key.pem:ro
       - ppe_ai_data:/data
     env_file:
-      - .env.prod
+      - path: ${PROD_ENV_FILE:-.env.prod}
+        required: false
     environment:
       - PORT=8000
       - BACKEND_BASE_URL=http://incident-service:8893

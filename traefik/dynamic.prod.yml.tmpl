@@ -78,10 +78,27 @@ http:
         accessControlAllowMethods:
           - GET
           - POST
+          - PUT
           - PATCH
           - DELETE
           - HEAD
           - OPTIONS
+        accessControlAllowHeaders:
+          - "Content-Type"
+          - "Authorization"
+          - "Origin"
+          - "Accept"
+          - "Range"
+          - "Content-MD5"
+          - "X-Amz-Date"
+          - "X-Amz-Content-Sha256"
+          - "X-Amz-Security-Token"
+          - "X-Amz-User-Agent"
+          - "X-Requested-With"
+        accessControlExposeHeaders:
+          - "ETag"
+          - "Content-Length"
+          - "Content-Type"
         accessControlAllowOriginList:
           - "__FRONTEND_URL__"
           - "https://__API_DOMAIN__"

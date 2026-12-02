@@ -122,12 +122,23 @@ services:
     command:
       - /bin/sh
       - -c
-      - >
-        kafka-topics --bootstrap-server ppe-kafka:29092
-        --create --if-not-exists
-        --topic ppe.violation.detected
-        --partitions 3
-        --replication-factor 1
+      - |
+        for topic in \
+          ppe.violation.detected \
+          ppe.incident.created \
+          ppe.incident.assigned \
+          ppe.incident.status_changed \
+          ppe.incident.resolved \
+          ppe.incident.commented \
+          ppe.site.deleted \
+          ppe.zone.deleted \
+          ppe.dead-letter-queue; do
+          kafka-topics --bootstrap-server ppe-kafka:29092 \
+            --create --if-not-exists \
+            --topic "$$topic" \
+            --partitions 3 \
+            --replication-factor 1
+        done
     networks:
       - ppe_infra_net
 
