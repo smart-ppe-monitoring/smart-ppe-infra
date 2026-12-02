@@ -40,7 +40,7 @@ services:
       POSTGRES_PASSWORD: ${PPE_POSTGRES_PASSWORD:-postgres_master_dev}
       TZ: "Asia/Ho_Chi_Minh"
     ports:
-      - "${PPE_POSTGRES_PORT:-5433}:5432"
+      - "127.0.0.1:${PPE_POSTGRES_PORT:-5433}:5432"
     volumes:
       - ppe_pgdata:/var/lib/postgresql/data
       - ./scripts/init-multiple-dbs.sql:/docker-entrypoint-initdb.d/01-init-multiple-dbs.sql:ro

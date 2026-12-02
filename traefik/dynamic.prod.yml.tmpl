@@ -75,6 +75,7 @@ http:
     # ── 6. Cross-Origin Media / MJPEG Headers (Vercel FE embedding) ───────────
     media-cors-headers:
       headers:
+        accessControlAllowCredentials: true
         accessControlAllowMethods:
           - GET
           - POST
@@ -86,19 +87,26 @@ http:
         accessControlAllowHeaders:
           - "Content-Type"
           - "Authorization"
-          - "Origin"
+          - "X-Requested-With"
           - "Accept"
+          - "Origin"
+          - "X-Request-Id"
+          - "X-Client-Version"
+          - "X-Gateway-Secret"
           - "Range"
+          - "Cache-Control"
+          - "Pragma"
+          - "Expires"
           - "Content-MD5"
           - "X-Amz-Date"
           - "X-Amz-Content-Sha256"
           - "X-Amz-Security-Token"
           - "X-Amz-User-Agent"
-          - "X-Requested-With"
         accessControlExposeHeaders:
           - "ETag"
           - "Content-Length"
           - "Content-Type"
+          - "X-Live-Max-Sessions"
         accessControlAllowOriginList:
           - "__FRONTEND_URL__"
           - "https://__API_DOMAIN__"
@@ -175,7 +183,7 @@ http:
 
     # 5. Reporting Service (:8894)
     reporting:
-      rule: "Host(`__API_DOMAIN__`) && (PathPrefix(`/api/v1/reports`) || PathPrefix(`/api/v1/statistics`) || (PathPrefix(`/api/v1/ai-models`) && !PathRegexp(`^/api/v1/(?i:ai-models/internal)`)))"
+      rule: "Host(`__API_DOMAIN__`) && (PathPrefix(`/api/v1/reports`) || (PathPrefix(`/api/v1/statistics`) && !PathRegexp(`^/api/v1/(?i:statistics/internal)`)) || (PathPrefix(`/api/v1/ai-models`) && !PathRegexp(`^/api/v1/(?i:ai-models/internal)`)))"
       entryPoints:
         - websecure
       tls:
@@ -215,9 +223,9 @@ http:
       service: ai-service
       priority: 100
       middlewares:
-        - cors-headers
         - media-cors-headers
         - security-headers
+        - global-ratelimit
         - request-id
 
     # 8. MinIO Presigned Evidence Path-Style Proxy & Health (:9000)
@@ -232,10 +240,12 @@ http:
       middlewares:
         - media-cors-headers
         - security-headers
+        - global-ratelimit
+        - request-id
 
     # 9. Identity & Core API Catch-All (:9999)
     app-api:
-      rule: "Host(`__API_DOMAIN__`) && ((PathPrefix(`/api/v1`) && !PathRegexp(`^/api/v1/(?i:cameras/internal|incidents/internal|notifications/internal|users/internal|safety-rules/internal|ai-models/internal|integration/ai-vision)`)) || PathPrefix(`/.well-known`) || PathPrefix(`/api/docs`))"
+      rule: "Host(`__API_DOMAIN__`) && ((PathPrefix(`/api/v1`) && !PathRegexp(`^/api/v1/(?i:cameras/internal|incidents/internal|notifications/internal|users/internal|safety-rules/internal|ai-models/internal|statistics/internal|integration/ai-vision)`)) || PathPrefix(`/.well-known`) || PathPrefix(`/api/docs`))"
       entryPoints:
         - websecure
       tls:

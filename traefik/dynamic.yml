@@ -85,6 +85,50 @@ http:
         accessControlMaxAge: 3600
         addVaryHeader: true
 
+    # ── 7. Cross-Origin Media / MJPEG Headers ───────────────────────────────
+    media-cors-headers:
+      headers:
+        accessControlAllowCredentials: true
+        accessControlAllowMethods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - HEAD
+          - OPTIONS
+        accessControlAllowHeaders:
+          - "Content-Type"
+          - "Authorization"
+          - "X-Requested-With"
+          - "Accept"
+          - "Origin"
+          - "X-Request-Id"
+          - "X-Client-Version"
+          - "X-Gateway-Secret"
+          - "Range"
+          - "Cache-Control"
+          - "Pragma"
+          - "Expires"
+          - "Content-MD5"
+          - "X-Amz-Date"
+          - "X-Amz-Content-Sha256"
+          - "X-Amz-Security-Token"
+          - "X-Amz-User-Agent"
+        accessControlExposeHeaders:
+          - "ETag"
+          - "Content-Length"
+          - "Content-Type"
+          - "X-Live-Max-Sessions"
+        accessControlAllowOriginList:
+          - "http://localhost:3000"
+          - "http://127.0.0.1:3000"
+          - "http://localhost:5173"
+        accessControlMaxAge: 3600
+        addVaryHeader: true
+        customResponseHeaders:
+          Cross-Origin-Resource-Policy: "cross-origin"
+
   # ── Routers & Services (Định tuyến 6 Microservices PPE Monitoring) ─────────
   routers:
     # 1. Site Service (:8891)
@@ -145,7 +189,7 @@ http:
 
     # 5. Reporting Service (:8894)
     reporting:
-      rule: "PathPrefix(`/api/v1/reports`) || PathPrefix(`/api/v1/statistics`) || (PathPrefix(`/api/v1/ai-models`) && !PathRegexp(`^/api/v1/(?i:ai-models/internal)`))"
+      rule: "PathPrefix(`/api/v1/reports`) || (PathPrefix(`/api/v1/statistics`) && !PathRegexp(`^/api/v1/(?i:statistics/internal)`)) || (PathPrefix(`/api/v1/ai-models`) && !PathRegexp(`^/api/v1/(?i:ai-models/internal)`))"
       entryPoints:
         - web
       service: reporting-service
@@ -171,9 +215,35 @@ http:
         - request-id
         - inject-gateway-secret
 
-    # 7. Identity & Core API Catch-All (:9999) - Auth, Users, RBAC, System, Docs, Health
+    # 7. AI Vision Live Service (:8000) - MJPEG stream, models & health
+    ai-live:
+      rule: "PathPrefix(`/api/live`) || Path(`/api/models`) || Path(`/health`)"
+      entryPoints:
+        - web
+      service: ai-service
+      priority: 100
+      middlewares:
+        - media-cors-headers
+        - security-headers
+        - global-ratelimit
+        - request-id
+
+    # 8. MinIO Presigned Evidence Path-Style Proxy & Health (:9000)
+    minio-evidences:
+      rule: "PathPrefix(`/ppe-evidences`) || PathPrefix(`/smart-ppe-evidence`) || Path(`/minio/health/live`)"
+      entryPoints:
+        - web
+      service: ppe-minio
+      priority: 90
+      middlewares:
+        - media-cors-headers
+        - security-headers
+        - global-ratelimit
+        - request-id
+
+    # 9. Identity & Core API Catch-All (:9999) - Auth, Users, RBAC, System, Docs, Health
     app-api:
-      rule: "(PathPrefix(`/api/v1`) && !PathRegexp(`^/api/v1/(?i:cameras/internal|incidents/internal|notifications/internal|users/internal|safety-rules/internal|ai-models/internal|integration/ai-vision)`)) || PathPrefix(`/.well-known`) || PathPrefix(`/api/docs`)"
+      rule: "(PathPrefix(`/api/v1`) && !PathRegexp(`^/api/v1/(?i:cameras/internal|incidents/internal|notifications/internal|users/internal|safety-rules/internal|ai-models/internal|statistics/internal|integration/ai-vision)`)) || PathPrefix(`/.well-known`) || PathPrefix(`/api/docs`)"
       entryPoints:
         - web
       service: app-api
@@ -234,6 +304,20 @@ http:
       loadBalancer:
         servers:
           - url: "http://identity-service:9999"
+
+    ai-service:
+      loadBalancer:
+        serversTransport: streaming-transport
+        responseForwarding:
+          flushInterval: "100ms"
+        servers:
+          - url: "http://ai-service:8000"
+
+    ppe-minio:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: "http://ppe-minio:9000"
 
 # ── TLS Options ──────────────────────────────────────────────────────────────
 tls:

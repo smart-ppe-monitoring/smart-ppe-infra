@@ -177,13 +177,16 @@ mkdir -p "${ID_KEYS_DIR}"
 
 if [[ ! -f "${PRIV_KEY}" || ! -f "${PUB_KEY}" ]]; then
   log "Generating RS256 2048-bit keypair for Identity Service..."
-  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "${PRIV_KEY}"
+  (umask 077 && openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "${PRIV_KEY}")
   openssl rsa -in "${PRIV_KEY}" -pubout -out "${PUB_KEY}"
 fi
 
-# Node/appuser inside containers runs as UID 1000; ensure readable without opening world-write
+# Node/appuser inside containers runs as UID 1000; lock down private key to owner-only (0600)
 chmod 644 "${PUB_KEY}"
-chmod 644 "${PRIV_KEY}"
+if [[ "$(id -u)" -eq 0 ]]; then
+  chown 1000:1000 "${PRIV_KEY}"
+fi
+chmod 600 "${PRIV_KEY}"
 
 for svc in "${SATELLITE_SERVICES[@]}"; do
   svc_keys_dir="${WORKSPACE_DIR}/smart-ppe-${svc}-service/keys"
