@@ -240,14 +240,29 @@ done
 dc exec -T ppe-postgres pg_isready -U "${PPE_POSTGRES_USER:-postgres}" >/dev/null 2>&1 || die "PostgreSQL did not become healthy in time."
 
 log "Syncing per-service PostgreSQL passwords from .env.prod..."
-dc exec -T ppe-postgres psql -v ON_ERROR_STOP=1 -U "${PPE_POSTGRES_USER:-postgres}" <<SQL
-ALTER USER ppe_identity_user WITH PASSWORD '${PPE_IDENTITY_DB_PASS}';
-ALTER USER ppe_site_user WITH PASSWORD '${PPE_SITE_DB_PASS}';
-ALTER USER ppe_camera_user WITH PASSWORD '${PPE_CAMERA_DB_PASS}';
-ALTER USER ppe_incident_user WITH PASSWORD '${PPE_INCIDENT_DB_PASS}';
-ALTER USER ppe_media_user WITH PASSWORD '${PPE_MEDIA_DB_PASS}';
-ALTER USER ppe_reporting_user WITH PASSWORD '${PPE_REPORTING_DB_PASS}';
-ALTER USER ppe_notification_user WITH PASSWORD '${PPE_NOTIFICATION_DB_PASS}';
+dc exec -T \
+  -e PPE_IDENTITY_DB_PASS="${PPE_IDENTITY_DB_PASS}" \
+  -e PPE_SITE_DB_PASS="${PPE_SITE_DB_PASS}" \
+  -e PPE_CAMERA_DB_PASS="${PPE_CAMERA_DB_PASS}" \
+  -e PPE_INCIDENT_DB_PASS="${PPE_INCIDENT_DB_PASS}" \
+  -e PPE_MEDIA_DB_PASS="${PPE_MEDIA_DB_PASS}" \
+  -e PPE_REPORTING_DB_PASS="${PPE_REPORTING_DB_PASS}" \
+  -e PPE_NOTIFICATION_DB_PASS="${PPE_NOTIFICATION_DB_PASS}" \
+  ppe-postgres psql -v ON_ERROR_STOP=1 -U "${PPE_POSTGRES_USER:-postgres}" <<'SQL'
+\getenv identity_pass PPE_IDENTITY_DB_PASS
+\getenv site_pass PPE_SITE_DB_PASS
+\getenv camera_pass PPE_CAMERA_DB_PASS
+\getenv incident_pass PPE_INCIDENT_DB_PASS
+\getenv media_pass PPE_MEDIA_DB_PASS
+\getenv reporting_pass PPE_REPORTING_DB_PASS
+\getenv notification_pass PPE_NOTIFICATION_DB_PASS
+ALTER USER ppe_identity_user WITH PASSWORD :'identity_pass';
+ALTER USER ppe_site_user WITH PASSWORD :'site_pass';
+ALTER USER ppe_camera_user WITH PASSWORD :'camera_pass';
+ALTER USER ppe_incident_user WITH PASSWORD :'incident_pass';
+ALTER USER ppe_media_user WITH PASSWORD :'media_pass';
+ALTER USER ppe_reporting_user WITH PASSWORD :'reporting_pass';
+ALTER USER ppe_notification_user WITH PASSWORD :'notification_pass';
 SQL
 
 BUCKET_NAME="${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}"
@@ -297,7 +312,6 @@ cat <<EOF
  DEPLOYMENT FINISHED
 ================================================================================
  API Gateway (HTTPS): https://${API_DOMAIN}
- Swagger Docs:        https://${API_DOMAIN}/api/docs
  AI Live Stream:      https://${API_DOMAIN}/api/live/...
  AI Models & Health:  https://${API_DOMAIN}/api/models | /health
  Frontend (CORS):     ${FRONTEND_URL}
@@ -308,6 +322,7 @@ cat <<EOF
  2. Configure Vercel env vars for fe-ppe:
     NEXT_PUBLIC_API_BASE_URL=${FRONTEND_URL}/api/v1
     NEXT_PUBLIC_APP_URL=${FRONTEND_URL}
+    API_PROXY_URL=https://${API_DOMAIN}
     AI_ENGINE_URL=https://${API_DOMAIN}
     TRAEFIK_PING_URL=https://${API_DOMAIN}/api/v1/health
     MINIO_HEALTH_URL=https://${API_DOMAIN}/minio/health/live

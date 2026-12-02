@@ -80,6 +80,7 @@ Trong **Vercel → Project Settings → Environment Variables**, thêm:
 ```env
 NEXT_PUBLIC_API_BASE_URL=https://fe-ppe.vercel.app/api/v1
 NEXT_PUBLIC_APP_URL=https://fe-ppe.vercel.app
+API_PROXY_URL=https://smart-ppe-api.eastasia.cloudapp.azure.com
 AI_ENGINE_URL=https://smart-ppe-api.eastasia.cloudapp.azure.com
 TRAEFIK_PING_URL=https://smart-ppe-api.eastasia.cloudapp.azure.com/api/v1/health
 MINIO_HEALTH_URL=https://smart-ppe-api.eastasia.cloudapp.azure.com/minio/health/live

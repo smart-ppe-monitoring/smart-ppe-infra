@@ -60,10 +60,16 @@ services:
   # ── 2. Redis 7 (Cache, Dynamic Invalidation & SSE Session) ──────────────────
   ppe-redis:
     image: redis:7-alpine
-    container_name: app_redis
+    container_name: ppe_redis
     restart: unless-stopped
     mem_limit: 512m
     cpus: 0.5
+    command:
+      - /bin/sh
+      - -c
+      - 'if [ -n "$$REDIS_PASSWORD" ]; then exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"; else exec redis-server --appendonly yes; fi'
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
@@ -71,7 +77,7 @@ services:
     networks:
       - ppe_infra_net
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", 'if [ -n "$$REDIS_PASSWORD" ]; then REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping; else redis-cli ping; fi | grep -q PONG']
       interval: 10s
       timeout: 3s
       retries: 5
@@ -241,8 +247,9 @@ services:
       - PORT=9999
       - IDENTITY_DATABASE_URL=postgresql://ppe_identity_user:ppe_identity_dev_pass@ppe-postgres:5432/ppe_identity_db?schema=public
       - REDIS_ENABLED=true
-      - REDIS_HOST=app_redis
+      - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-}
       - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
       - TRUST_PROXY=1
@@ -253,6 +260,12 @@ services:
         condition: service_healthy
     networks:
       - ppe_infra_net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9999/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   # ── 8. Site Service (:8891) ────────────────────────────────────────────────
   site-service:
@@ -280,8 +293,9 @@ services:
       - REPORTING_SERVICE_URL=http://reporting-service:8894
       - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-}
       - REDIS_ENABLED=true
-      - REDIS_HOST=app_redis
+      - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
       - TRUST_PROXY=1
     depends_on:
@@ -291,6 +305,12 @@ services:
         condition: service_started
     networks:
       - ppe_infra_net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8891/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   # ── 9. Camera Service (:8892) ──────────────────────────────────────────────
   camera-service:
@@ -315,8 +335,9 @@ services:
       - CAMERA_DATABASE_URL=postgresql://ppe_camera_user:ppe_camera_dev_pass@ppe-postgres:5432/ppe_camera_db?schema=public
       - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
       - REDIS_ENABLED=true
-      - REDIS_HOST=app_redis
+      - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-}
       - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
       - TRUST_PROXY=1
@@ -327,6 +348,12 @@ services:
         condition: service_started
     networks:
       - ppe_infra_net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8892/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   # ── 10. Incident Service (:8893) ───────────────────────────────────────────
   incident-service:
@@ -352,8 +379,9 @@ services:
       - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
       - IDENTITY_SERVICE_URL=http://identity-service:9999
       - REDIS_ENABLED=true
-      - REDIS_HOST=app_redis
+      - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - PPE_KAFKA_BROKERS=ppe-kafka:29092
       - KAFKA_ENABLED=${INCIDENT_KAFKA_ENABLED:-true}
       - CAMERA_SERVICE_URL=http://camera-service:8892
@@ -376,6 +404,12 @@ services:
         condition: service_started
     networks:
       - ppe_infra_net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8893/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   # ── 11. Media Service (:8890) ──────────────────────────────────────────────
   media-service:
@@ -400,8 +434,9 @@ services:
       - MEDIA_DATABASE_URL=postgresql://ppe_media_user:ppe_media_dev_pass@ppe-postgres:5432/ppe_media_db?schema=public
       - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
       - REDIS_ENABLED=true
-      - REDIS_HOST=app_redis
+      - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - S3_ENDPOINT=http://ppe-minio:9000
       - S3_PORT=9000
       - S3_PUBLIC_ENDPOINT=${PPE_MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}
@@ -416,6 +451,12 @@ services:
         condition: service_started
     networks:
       - ppe_infra_net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8890/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   # ── 12. Reporting Service (:8894) ──────────────────────────────────────────
   reporting-service:
@@ -444,8 +485,9 @@ services:
       - SITE_SERVICE_URL=http://site-service:8891
       - AI_SERVICE_URL=http://ai-service:8000
       - REDIS_ENABLED=true
-      - REDIS_HOST=app_redis
+      - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-}
       - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
       - TRUST_PROXY=1
@@ -456,6 +498,12 @@ services:
         condition: service_started
     networks:
       - ppe_infra_net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8894/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   # ── 13. Notification Service (:8889) ───────────────────────────────────────
   notification-service:
@@ -480,8 +528,9 @@ services:
       - NOTIFICATION_DATABASE_URL=postgresql://ppe_notification_user:ppe_notification_dev_pass@ppe-postgres:5432/ppe_notification_db?schema=public
       - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
       - REDIS_ENABLED=true
-      - REDIS_HOST=app_redis
+      - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - IDENTITY_SERVICE_URL=http://identity-service:9999
       - INCIDENT_SERVICE_URL=http://incident-service:8893
       - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-}
@@ -503,6 +552,12 @@ services:
         condition: service_started
     networks:
       - ppe_infra_net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8889/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   # ── 14. AI Vision Live Service (:8000) ─────────────────────────────────────
   ai-service:
@@ -564,3 +619,9 @@ services:
         condition: service_healthy
     networks:
       - ppe_infra_net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s

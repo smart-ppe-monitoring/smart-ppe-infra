@@ -2,7 +2,7 @@
 # SMART PPE MICROSERVICES: HẠ TẦNG DÙNG CHUNG (INFRASTRUCTURE BACKBONE)
 # =============================================================================
 # Quản lý 6 dịch vụ hạ tầng cốt lõi cho toàn bộ kiến trúc microservices:
-#   1. PostgreSQL 16 (6 Logical Databases độc lập) - Cổng 5433:5432
+#   1. PostgreSQL 16 (7 Isolated Logical Databases) - Cong 5433:5432
 #   2. Redis 7 Alpine (Cache, SSE sessions, BullMQ) - Cổng 6379:6379
 #   3. Apache Kafka KRaft (Event Broker, Zero Zookeeper) - Cổng 9092:9092
 #   4. Kafka UI (Giao diện trực quan xem topics & messages) - Cổng 8088:8080
@@ -28,7 +28,7 @@ volumes:
     driver: local
 
 services:
-  # ── 1. PostgreSQL 16 (6 Logical Databases) ──────────────────────────────────
+  # ── 1. PostgreSQL 16 (7 Isolated Logical Databases) ──────────────────────────
   ppe-postgres:
     image: postgres:16-alpine
     container_name: ppe_postgres
@@ -56,12 +56,18 @@ services:
       start_period: 10s
 
   # ── 2. Redis 7 (Cache, Dynamic Invalidation & SSE Session) ──────────────────
-  redis:
+  ppe-redis:
     image: redis:7-alpine
-    container_name: app_redis
+    container_name: ppe_redis
     restart: unless-stopped
     mem_limit: 512m
     cpus: 0.5
+    command:
+      - /bin/sh
+      - -c
+      - 'if [ -n "$$REDIS_PASSWORD" ]; then exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"; else exec redis-server --appendonly yes; fi'
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
@@ -69,7 +75,7 @@ services:
     networks:
       - ppe_infra_net
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", 'if [ -n "$$REDIS_PASSWORD" ]; then REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping; else redis-cli ping; fi | grep -q PONG']
       interval: 10s
       timeout: 3s
       retries: 5

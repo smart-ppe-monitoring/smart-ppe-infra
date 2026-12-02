@@ -245,7 +245,7 @@ http:
 
     # 9. Identity & Core API Catch-All (:9999)
     app-api:
-      rule: "Host(`__API_DOMAIN__`) && ((PathPrefix(`/api/v1`) && !PathRegexp(`^/api/v1/(?i:cameras/internal|incidents/internal|notifications/internal|users/internal|safety-rules/internal|ai-models/internal|statistics/internal|integration/ai-vision)`)) || PathPrefix(`/.well-known`) || PathPrefix(`/api/docs`))"
+      rule: "Host(`__API_DOMAIN__`) && ((PathPrefix(`/api/v1`) && !PathRegexp(`^/api/v1/(?i:cameras/internal|incidents/internal|notifications/internal|users/internal|safety-rules/internal|ai-models/internal|statistics/internal|integration/ai-vision)`)) || PathPrefix(`/.well-known`))"
       entryPoints:
         - websecure
       tls:
