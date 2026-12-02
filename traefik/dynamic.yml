@@ -42,12 +42,12 @@ http:
           X-Gateway: "Traefik-v3" # Traefik tự sinh UUIDv4 nếu client chưa gửi
 
     # ── 4. Gateway Secret Injection ───────────────────────────────────────────
-    # Được inject động thông qua scripts/sync-traefik-config.js hoặc Docker labels
+    # Template sạch — scripts/sync-traefik-config.js inject secret từ .env ra traefik/generated/dynamic.yml
     inject-gateway-secret:
       headers:
         customRequestHeaders:
           X-Gateway: "Traefik-v3"
-          X-Gateway-Secret: "7rr7RqFb3SgzU38ysHYS8dnbqrO2zT41" # [SEC-04] Default sync target
+          X-Gateway-Secret: "__GATEWAY_INTERNAL_SECRET__" # [INF-P0-01] Rendered into traefik/generated/dynamic.yml
 
     # ── 5. Compress Response ──────────────────────────────────────────────────
     compress-response:

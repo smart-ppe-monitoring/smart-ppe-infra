@@ -12,15 +12,7 @@
 services:
   traefik:
     command:
-      - "--api.insecure=true"
-      - "--api.dashboard=true"
-      - "--providers.file.filename=/etc/traefik/dynamic.yml"
-      - "--providers.file.watch=true"
-      - "--entrypoints.web.address=:80"
-      - "--entrypoints.websecure.address=:443"
-      - "--log.level=DEBUG"
-      - "--accesslog=true"
-      - "--ping=true"
+      - "--configFile=/etc/traefik/traefik.yml"
     ports:
       - "80:80"
       - "443:443"
@@ -29,7 +21,7 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - ./traefik/traefik.dev.yml:/etc/traefik/traefik.yml:ro
-      - ./traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
+      - ./traefik/generated/dynamic.yml:/etc/traefik/dynamic.yml:ro
 
   ppe-redis:
     ports:

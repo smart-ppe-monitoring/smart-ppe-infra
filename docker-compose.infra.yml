@@ -194,13 +194,7 @@ services:
     mem_limit: 512m
     cpus: 1.0
     command:
-      - "--api.insecure=true"
-      - "--api.dashboard=true"
-      - "--providers.file.filename=/etc/traefik/dynamic.yml"
-      - "--providers.file.watch=true"
-      - "--entrypoints.web.address=:80"
-      - "--entrypoints.websecure.address=:443"
-      - "--ping=true"
+      - "--configFile=/etc/traefik/traefik.yml"
     ports:
       - "80:80"
       - "443:443"
@@ -209,10 +203,10 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
-      - ./traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
+      - ./traefik/generated/dynamic.yml:/etc/traefik/dynamic.yml:ro
       - ppe_traefik_certs:/certs
     environment:
-      GATEWAY_INTERNAL_SECRET: "${GATEWAY_INTERNAL_SECRET:-ppe_gateway_internal_secret_change_in_production_32char}"
+      GATEWAY_INTERNAL_SECRET: "${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}"
     networks:
       - ppe_infra_net
     healthcheck:

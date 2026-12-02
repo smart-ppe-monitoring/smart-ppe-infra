@@ -1,12 +1,29 @@
-import fs from "node:fs";
-import path from "node:path";
-import dotenv from "dotenv";
+const fs = require("node:fs");
+const path = require("node:path");
 
-// Load .env
-const envPath = path.resolve(process.cwd(), ".env");
-if (fs.existsSync(envPath)) {
-  dotenv.config({ path: envPath });
+function loadDotEnv(envPath) {
+  if (!fs.existsSync(envPath)) return;
+  const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eqIdx = line.indexOf("=");
+    if (eqIdx <= 0) continue;
+    const key = line.slice(0, eqIdx).trim();
+    let val = line.slice(eqIdx + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"')) ||
+      (val.startsWith("'") && val.endsWith("'"))
+    ) {
+      val = val.slice(1, -1);
+    }
+    if (process.env[key] === undefined || process.env[key] === "") {
+      process.env[key] = val;
+    }
+  }
 }
+
+loadDotEnv(path.resolve(process.cwd(), ".env"));
 
 const secret = process.env.GATEWAY_INTERNAL_SECRET;
 if (!secret || secret.length < 32) {
@@ -18,34 +35,43 @@ if (!secret || secret.length < 32) {
   );
   process.exit(1);
 }
-const dynamicYmlPath = path.resolve(process.cwd(), "traefik/dynamic.yml");
 
-if (fs.existsSync(dynamicYmlPath)) {
-  let content = fs.readFileSync(dynamicYmlPath, "utf8");
+const templatePath = path.resolve(process.cwd(), "traefik/dynamic.yml");
+const generatedDir = path.resolve(process.cwd(), "traefik/generated");
+const outputPath = path.resolve(generatedDir, "dynamic.yml");
 
-  // Update or insert X-Gateway-Secret [SEC-04]
-  if (/X-Gateway-Secret:\s*".*"/g.test(content)) {
-    content = content.replace(
-      /X-Gateway-Secret:\s*".*"/g,
-      `X-Gateway-Secret: "${secret}"`,
-    );
-  } else if (/inject-gateway-secret:\s*\r?\n\s*headers:\s*\r?\n\s*customRequestHeaders:/g.test(content)) {
-    content = content.replace(
-      /(inject-gateway-secret:\s*\r?\n\s*headers:\s*\r?\n\s*customRequestHeaders:)/g,
-      `$1\n          X-Gateway-Secret: "${secret}"`,
-    );
-  }
-
-  // Fix X-Request-Id stripping: Traefik setting customRequestHeaders X-Request-Id: "" strips client trace IDs!
-  // Instead, allow request ID to pass through and add custom response header X-Gateway: "Traefik-v3"
-  content = content.replace(
-    /customRequestHeaders:\s*\r?\n\s*X-Request-Id:\s*""/g,
-    `customResponseHeaders:\n          X-Gateway: "Traefik-v3"`,
-  );
-
-  fs.writeFileSync(dynamicYmlPath, content, "utf8");
-  console.log(`[Traefik Config Sync] Successfully synchronized dynamic.yml (secret length: ${secret.length})`);
-} else {
-  console.error(`[Traefik Config Sync] ${dynamicYmlPath} not found`);
+if (!fs.existsSync(templatePath)) {
+  console.error(`[Traefik Config Sync] ${templatePath} not found`);
   process.exit(1);
 }
+
+let content = fs.readFileSync(templatePath, "utf8");
+
+if (content.includes("__GATEWAY_INTERNAL_SECRET__")) {
+  content = content.replaceAll("__GATEWAY_INTERNAL_SECRET__", secret);
+} else if (/X-Gateway-Secret:\s*".*"/g.test(content)) {
+  content = content.replace(
+    /X-Gateway-Secret:\s*".*"/g,
+    `X-Gateway-Secret: "${secret}"`,
+  );
+} else if (
+  /inject-gateway-secret:\s*\r?\n\s*headers:\s*\r?\n\s*customRequestHeaders:/g.test(
+    content,
+  )
+) {
+  content = content.replace(
+    /(inject-gateway-secret:\s*\r?\n\s*headers:\s*\r?\n\s*customRequestHeaders:)/g,
+    `$1\n          X-Gateway-Secret: "${secret}"`,
+  );
+}
+
+content = content.replace(
+  /customRequestHeaders:\s*\r?\n\s*X-Request-Id:\s*""/g,
+  `customResponseHeaders:\n          X-Gateway: "Traefik-v3"`,
+);
+
+fs.mkdirSync(generatedDir, { recursive: true });
+fs.writeFileSync(outputPath, content, "utf8");
+console.log(
+  `[Traefik Config Sync] Successfully rendered traefik/generated/dynamic.yml (secret length: ${secret.length})`,
+);

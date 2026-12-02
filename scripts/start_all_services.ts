@@ -60,6 +60,15 @@ function checkPort(port: number): Promise<boolean> {
 }
 
 async function ensureInfra(): Promise<void> {
+  try {
+    execSync("node scripts/sync-traefik-config.js", {
+      cwd: infraDir,
+      stdio: "inherit",
+    });
+  } catch (err: any) {
+    console.warn("[ORCHESTRATOR WARN] Không thể đồng bộ traefik/generated/dynamic.yml:", err?.message || err);
+  }
+
   console.log("[ORCHESTRATOR] Kiểm tra hạ tầng cơ sở dữ liệu (PostgreSQL :5433)...");
   const isPostgresUp = await checkPort(5433);
   if (!isPostgresUp) {

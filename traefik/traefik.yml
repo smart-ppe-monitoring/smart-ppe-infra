@@ -12,10 +12,10 @@ global:
   sendAnonymousUsage: false
 
 # ── API & Dashboard ──────────────────────────────────────────────────────────
-# BẮT BUỘC tắt dashboard.insecure trong production
+# BẮT BUỘC tắt dashboard.insecure trong production (dev dùng traefik.dev.yml)
 api:
   dashboard: true
-  insecure: true
+  insecure: false
 
 # ── Ping Healthcheck ─────────────────────────────────────────────────────────
 ping: {}
