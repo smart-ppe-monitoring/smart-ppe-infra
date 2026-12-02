@@ -49,12 +49,7 @@ http:
           X-Gateway: "Traefik-v3"
           X-Gateway-Secret: "__GATEWAY_INTERNAL_SECRET__" # [INF-P0-01] Rendered into traefik/generated/dynamic.yml
 
-    # ── 5. Compress Response ──────────────────────────────────────────────────
-    compress-response:
-      compress:
-        minResponseBodyBytes: 1024
-
-    # ── 6. CORS Headers [SEC-11] ──────────────────────────────────────────────
+    # ── 5. CORS Headers [SEC-11] ──────────────────────────────────────────────
     cors-headers:
       headers:
         accessControlAllowCredentials: true
