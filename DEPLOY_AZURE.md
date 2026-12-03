@@ -13,7 +13,7 @@ Tài liệu này dùng bộ cấu hình production đã chuẩn bị sẵn cho:
 | [docker-compose.prod.yml](docker-compose.prod.yml) | Chạy full stack production (PostgreSQL, Redis, Kafka KRaft, MinIO, Traefik HTTPS, 7 Node microservices, AI service). Không mở port DB/Redis/Kafka/Dashboard ra Internet. |
 | [.env.prod.example](.env.prod.example) | Mẫu biến môi trường production (đã điền sẵn domain Azure + Vercel tạm). |
 | [traefik/traefik.prod.yml.tmpl](traefik/traefik.prod.yml.tmpl) | Cấu hình tĩnh Traefik v3 (tự động redirect HTTP `:80` → HTTPS `:443`, xin SSL Let's Encrypt, tắt insecure dashboard). |
-| [traefik/dynamic.prod.yml.tmpl](traefik/dynamic.prod.yml.tmpl) | Routing HTTPS cho 7 Node services + AI Live Stream (`/api/live/*`) + MinIO presigned images (`/ppe-evidences/*`) + CORS cho Vercel. |
+| [traefik/dynamic.prod.yml.tmpl](traefik/dynamic.prod.yml.tmpl) | Routing HTTPS cho 7 Node services + AI Live Stream (`/api/live/*`, `/api/upload`, `/studio/api/*`) + MinIO presigned images (`/ppe-evidences/*`) + CORS (upload trực tiếp & Vercel). |
 | [scripts/deploy-vm.sh](scripts/deploy-vm.sh) | Script tự động cài Docker, tạo Swap 4 GB, clone/pull 9 repo, sinh secret & RSA keys, migrate 7 DBs và build toàn bộ container. |
 
 ---
@@ -82,9 +82,12 @@ NEXT_PUBLIC_API_BASE_URL=https://fe-ppe.vercel.app/api/v1
 NEXT_PUBLIC_APP_URL=https://fe-ppe.vercel.app
 API_PROXY_URL=https://smart-ppe-api.eastasia.cloudapp.azure.com
 AI_ENGINE_URL=https://smart-ppe-api.eastasia.cloudapp.azure.com
+AI_SANDBOX_URL=https://smart-ppe-api.eastasia.cloudapp.azure.com
 TRAEFIK_PING_URL=https://smart-ppe-api.eastasia.cloudapp.azure.com/api/v1/health
 MINIO_HEALTH_URL=https://smart-ppe-api.eastasia.cloudapp.azure.com/minio/health/live
 ```
+
+> Lưu ý: Traefik đã bật CORS cho domain Vercel và mở `POST /api/upload`, `/studio/api/*` + `LIVE_ALLOW_HTTP_STREAMS=true` (hỗ trợ link `.mp4` HTTPS công khai như Cloudflare R2). Khi FE upload video `.mp4` > 4.5 MB (giới hạn Vercel Serverless Function), FE nên upload trực tiếp tới `https://smart-ppe-api.eastasia.cloudapp.azure.com/api/upload` (hoặc truyền link R2 `.mp4` công khai vào `/api/live/start`).
 
 Sau khi deploy Vercel xong, nếu URL thật của Vercel khác `https://fe-ppe.vercel.app` (VD: `https://fe-ppe-abc123.vercel.app`):
 1. Sửa `FRONTEND_URL`, `APP_URL`, `ALLOWED_ORIGINS`, `GOOGLE_OAUTH_ALLOWED_REDIRECT_URIS` trong `.env.prod` trên Azure VM.

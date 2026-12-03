@@ -324,6 +324,7 @@ cat <<EOF
     NEXT_PUBLIC_APP_URL=${FRONTEND_URL}
     API_PROXY_URL=https://${API_DOMAIN}
     AI_ENGINE_URL=https://${API_DOMAIN}
+    AI_SANDBOX_URL=https://${API_DOMAIN}
     TRAEFIK_PING_URL=https://${API_DOMAIN}/api/v1/health
     MINIO_HEALTH_URL=https://${API_DOMAIN}/minio/health/live
 ================================================================================

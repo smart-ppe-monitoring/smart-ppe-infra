@@ -124,6 +124,12 @@ http:
         customResponseHeaders:
           Cross-Origin-Resource-Policy: "cross-origin"
 
+    # ── 8. Strip /studio prefix cho AI Studio Proxy compatibility ────────────
+    strip-studio-prefix:
+      stripPrefix:
+        prefixes:
+          - "/studio"
+
   # ── Routers & Services (Định tuyến 6 Microservices PPE Monitoring) ─────────
   routers:
     # 1. Site Service (:8891)
@@ -210,9 +216,9 @@ http:
         - request-id
         - inject-gateway-secret
 
-    # 7. AI Vision Live Service (:8000) - MJPEG stream, models & health
+    # 7. AI Vision Live Service (:8000) - MJPEG stream, models, upload & health
     ai-live:
-      rule: "PathPrefix(`/api/live`) || Path(`/api/models`) || Path(`/health`)"
+      rule: "PathPrefix(`/api/live`) || Path(`/api/models`) || Path(`/api/upload`) || Path(`/health`)"
       entryPoints:
         - web
       service: ai-service
@@ -222,6 +228,20 @@ http:
         - security-headers
         - global-ratelimit
         - request-id
+
+    # 7b. AI Studio API Alias (/studio/api/live|models|upload -> ai-service /api/*)
+    ai-studio:
+      rule: "PathPrefix(`/studio/api/live`) || PathPrefix(`/studio/api/models`) || PathPrefix(`/studio/api/upload`)"
+      entryPoints:
+        - web
+      service: ai-service
+      priority: 100
+      middlewares:
+        - media-cors-headers
+        - security-headers
+        - global-ratelimit
+        - request-id
+        - strip-studio-prefix
 
     # 8. MinIO Presigned Evidence Path-Style Proxy & Health (:9000)
     minio-evidences:

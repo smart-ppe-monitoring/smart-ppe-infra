@@ -25,6 +25,8 @@ volumes:
     driver: local
   ppe_ai_data:
     driver: local
+  ppe_ai_uploads:
+    driver: local
 
 services:
   # ─────────────────────────────────────────────────────────────────────────────
@@ -511,6 +513,7 @@ services:
     volumes:
       - ../smart-ppe-identity-service/keys/public.key.pem:/app/keys/public.key.pem:ro
       - ppe_ai_data:/data
+      - ppe_ai_uploads:/app/test-ui/uploads
     env_file:
       - path: ${PROD_ENV_FILE:-.env.prod}
         required: false
@@ -540,6 +543,10 @@ services:
       - LIVE_MAX_SESSIONS=${LIVE_MAX_SESSIONS:-4}
       - AI_ALLOWED_HOSTS=localhost,127.0.0.1,ai-service,${API_DOMAIN}
       - LIVE_ALLOWED_RTSP_HOSTS=${LIVE_ALLOWED_RTSP_HOSTS:-}
+      - LIVE_ALLOW_HTTP_STREAMS=${LIVE_ALLOW_HTTP_STREAMS:-true}
+      - LIVE_UPLOAD_MAX_MB=${LIVE_UPLOAD_MAX_MB:-200}
+      - LIVE_UPLOAD_MAX_FILES=${LIVE_UPLOAD_MAX_FILES:-20}
+      - LIVE_UPLOAD_MAX_AGE_HOURS=${LIVE_UPLOAD_MAX_AGE_HOURS:-72}
     depends_on:
       identity-service:
         condition: service_started
