@@ -295,6 +295,9 @@ ALTER USER ppe_reporting_user WITH PASSWORD :'reporting_pass';
 ALTER USER ppe_notification_user WITH PASSWORD :'notification_pass';
 SQL
 
+log "Ensuring uuid_generate_v7() function and ownership on all 7 databases..."
+dc exec -T ppe-postgres psql -v ON_ERROR_STOP=1 -U "${PPE_POSTGRES_USER:-postgres}" < "${SCRIPT_DIR}/init-uuidv7.sql" >/dev/null
+
 BUCKET_NAME="${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}"
 log "Ensuring MinIO bucket '${BUCKET_NAME}' and public download policy on '${BUCKET_NAME}/camera-videos'..."
 MINIO_READY=false

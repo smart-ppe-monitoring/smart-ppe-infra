@@ -131,7 +131,7 @@ DECLARE
   uuid_bytes bytea;
 BEGIN
   unix_ts_ms = substring(int8send(floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint) FROM 3);
-  unix_ts_ms = unix_ts_ms ||
+  uuid_bytes = unix_ts_ms ||
                substring(gen_random_bytes(10) FROM 1 FOR 2) ||
                gen_random_bytes(8);
   uuid_bytes = set_byte(uuid_bytes, 6, (b'0111' || get_byte(uuid_bytes, 6)::bit(4))::bit(8)::int);
