@@ -296,14 +296,18 @@ ALTER USER ppe_notification_user WITH PASSWORD :'notification_pass';
 SQL
 
 BUCKET_NAME="${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}"
-log "Ensuring MinIO bucket '${BUCKET_NAME}' exists..."
+log "Ensuring MinIO bucket '${BUCKET_NAME}' and public download policy on '${BUCKET_NAME}/camera-videos'..."
+MINIO_READY=false
 for _ in $(seq 1 15); do
   if dc exec -T ppe-minio mc alias set local http://127.0.0.1:9000 "${PPE_MINIO_ROOT_USER}" "${PPE_MINIO_ROOT_PASSWORD}" >/dev/null 2>&1; then
     dc exec -T ppe-minio mc mb --ignore-existing "local/${BUCKET_NAME}" >/dev/null 2>&1 || true
+    dc exec -T ppe-minio mc anonymous set download "local/${BUCKET_NAME}/camera-videos" >/dev/null 2>&1 || die "Failed to set anonymous download policy on local/${BUCKET_NAME}/camera-videos"
+    MINIO_READY=true
     break
   fi
   sleep 2
 done
+[[ "${MINIO_READY}" == "true" ]] || die "MinIO did not become ready in time to configure '${BUCKET_NAME}'."
 
 # ── 9. Build and start all microservices + AI service + Traefik ──────────────
 log "Building and starting all containers..."
