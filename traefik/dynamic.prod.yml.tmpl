@@ -27,6 +27,7 @@ http:
         burst: 400
         sourceCriterion:
           ipStrategy:
+            # __RATELIMIT_IP_STRATEGY__
             depth: 0
 
     # ── 3. Request ID Injection ────────────────────────────────────────────────
@@ -62,7 +63,6 @@ http:
           - "Origin"
           - "X-Request-Id"
           - "X-Client-Version"
-          - "X-Gateway-Secret"
           - "Range"
           - "Cache-Control"
           - "Pragma"
@@ -93,7 +93,6 @@ http:
           - "Origin"
           - "X-Request-Id"
           - "X-Client-Version"
-          - "X-Gateway-Secret"
           - "Range"
           - "Cache-Control"
           - "Pragma"

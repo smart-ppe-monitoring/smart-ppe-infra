@@ -91,7 +91,10 @@ MINIO_HEALTH_URL=https://smart-ppe-api.eastasia.cloudapp.azure.com/minio/health/
 
 Sau khi deploy Vercel xong, nếu URL thật của Vercel khác `https://fe-ppe.vercel.app` (VD: `https://fe-ppe-abc123.vercel.app`):
 1. Sửa `FRONTEND_URL`, `APP_URL`, `ALLOWED_ORIGINS`, `GOOGLE_OAUTH_ALLOWED_REDIRECT_URIS` trong `.env.prod` trên Azure VM.
-2. Chạy lại `bash scripts/deploy-vm.sh --skip-pull` để cập nhật CORS cho Traefik và các microservices.
+2. Nếu lưu lượng đi qua CDN/Proxy tin cậy hoặc Vercel Edge Rewrites (`/api/v1/*`) và cần giữ nguyên IP client thật thay cho IP egress của proxy, khai báo thêm danh sách IP/CIDR phân cách bởi dấu phẩy vào `TRUSTED_PROXY_IPS` (kèm `TRUST_PROXY=loopback,linklocal,uniquelocal`) trong `.env.prod`. Không mở tin cậy toàn bộ Internet để tránh giả mạo `X-Forwarded-For`.
+3. Chạy lại `bash scripts/deploy-vm.sh --skip-pull` để cập nhật cấu hình Traefik (`forwardedHeaders.trustedIPs`, `ipStrategy.excludedIPs`) và các microservices.
+
+> Ghi chú nâng cấp `.env.prod` từ bản cũ: nếu tệp `.env.prod` trên Azure VM có các khóa `LIVE_*` bị khai báo trùng dòng ở cuối tệp, hãy dọn bớt các dòng lặp để tránh ghi đè cấu hình ngoài ý muốn.
 
 ---
 

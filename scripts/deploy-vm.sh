@@ -161,6 +161,10 @@ set +a
 [[ -n "${FRONTEND_URL:-}" ]] || die "FRONTEND_URL is required in .env.prod"
 [[ ${#GATEWAY_INTERNAL_SECRET} -ge 32 ]] || die "GATEWAY_INTERNAL_SECRET must be >= 32 chars in .env.prod"
 
+if [[ -n "${TRUSTED_PROXY_IPS:-}" ]] && [[ -z "${TRUST_PROXY:-}" || "${TRUST_PROXY:-}" == "1" || "${TRUST_PROXY:-}" == "true" ]]; then
+  export TRUST_PROXY="loopback,linklocal,uniquelocal"
+fi
+
 if [[ -z "${LETSENCRYPT_EMAIL:-}" ]] || [[ "${LETSENCRYPT_EMAIL}" == *"example.com"* ]] || [[ "${LETSENCRYPT_EMAIL}" == *"your-real-email"* ]]; then
   die "Set a real LETSENCRYPT_EMAIL in ${ENV_FILE} before deploying (Let's Encrypt rejects placeholder emails)."
 fi
@@ -202,10 +206,26 @@ mkdir -p "${GEN_DIR}"
 
 python3 - "${INFRA_DIR}/traefik/traefik.prod.yml.tmpl" "${GEN_DIR}/traefik.prod.yml" \
   "${INFRA_DIR}/traefik/dynamic.prod.yml.tmpl" "${GEN_DIR}/dynamic.prod.yml" <<'PYEOF'
+import ipaddress
 import os
 import sys
 
 t_src, t_dst, d_src, d_dst = sys.argv[1:5]
+
+raw_trusted = [
+    item.strip()
+    for item in os.environ.get("TRUSTED_PROXY_IPS", "").split(",")
+    if item.strip()
+]
+validated_cidrs = []
+for entry in raw_trusted:
+    try:
+        net = ipaddress.ip_network(entry, strict=False)
+    except ValueError as exc:
+        print(f"[deploy-vm] ERROR: Invalid IP/CIDR in TRUSTED_PROXY_IPS: {entry!r} ({exc})", file=sys.stderr)
+        sys.exit(1)
+    validated_cidrs.append(str(net))
+
 replacements = {
     "__LETSENCRYPT_EMAIL__": os.environ["LETSENCRYPT_EMAIL"],
     "__API_DOMAIN__": os.environ["API_DOMAIN"],
@@ -218,6 +238,16 @@ for src, dst in ((t_src, t_dst), (d_src, d_dst)):
         content = f.read()
     for k, v in replacements.items():
         content = content.replace(k, v)
+    if src == t_src:
+        extra_trusted = "\n".join(f'        - "{cidr}"' for cidr in validated_cidrs)
+        content = content.replace("        # __TRUSTED_PROXY_IPS_YAML__", extra_trusted if extra_trusted else "")
+    if src == d_src:
+        if validated_cidrs:
+            excluded_lines = ['            excludedIPs:', '              - "127.0.0.1/32"', '              - "::1/128"']
+            excluded_lines.extend(f'              - "{cidr}"' for cidr in validated_cidrs)
+            content = content.replace("            # __RATELIMIT_IP_STRATEGY__\n            depth: 0", "\n".join(excluded_lines))
+        else:
+            content = content.replace("            # __RATELIMIT_IP_STRATEGY__\n", "")
     with open(dst, "w", encoding="utf-8", newline="\n") as f:
         f.write(content)
 PYEOF

@@ -202,20 +202,65 @@ services:
     cpus: 1.0
     volumes:
       - ../smart-ppe-identity-service/keys:/app/keys:ro
-    env_file:
-      - path: ${PROD_ENV_FILE:-.env.prod}
-        required: false
     environment:
       - NODE_ENV=production
       - PORT=9999
+      - APP_URL=${APP_URL:-https://fe-ppe.vercel.app}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:?ALLOWED_ORIGINS must be set}
+      - TRUST_PROXY=${TRUST_PROXY:-loopback,linklocal,uniquelocal}${TRUSTED_PROXY_IPS:+,${TRUSTED_PROXY_IPS}}
       - IDENTITY_DATABASE_URL=postgresql://ppe_identity_user:${PPE_IDENTITY_DB_PASS:?PPE_IDENTITY_DB_PASS must be set}@ppe-postgres:5432/ppe_identity_db?schema=public
+      - JWT_ALGORITHM=${JWT_ALGORITHM:-RS256}
+      - JWT_KEY_ID=${JWT_KEY_ID:-smart-ppe-prod-key-1}
       - JWT_PRIVATE_KEY=/app/keys/private.key.pem
       - JWT_PUBLIC_KEY=
+      - JWT_ACCESS_EXPIRES_IN=${JWT_ACCESS_EXPIRES_IN:-15m}
+      - JWT_REFRESH_EXPIRES_IN=${JWT_REFRESH_EXPIRES_IN:-7d}
+      - JWT_ACCESS_SECRET=${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET must be set}
+      - JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET must be set}
+      - JWT_TEMP_SECRET=${JWT_TEMP_SECRET:?JWT_TEMP_SECRET must be set}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:?ENCRYPTION_KEY must be set}
+      - APP_SECRET=${APP_SECRET:-}
+      - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set}
       - REDIS_ENABLED=true
       - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
       - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
-      - TRUST_PROXY=${TRUST_PROXY:-1}
+      - RATE_LIMIT_WINDOW_MS=${RATE_LIMIT_WINDOW_MS:-900000}
+      - RATE_LIMIT_MAX_REQUESTS=${RATE_LIMIT_MAX_REQUESTS:-3000}
+      - AUTH_RATE_LIMIT_WINDOW_MS=${AUTH_RATE_LIMIT_WINDOW_MS:-900000}
+      - AUTH_RATE_LIMIT_MAX_REQUESTS=${AUTH_RATE_LIMIT_MAX_REQUESTS:-120}
+      - PPE_MINIO_ENDPOINT=http://ppe-minio:9000
+      - PPE_MINIO_PUBLIC_ENDPOINT=${PPE_MINIO_PUBLIC_ENDPOINT:-https://${API_DOMAIN}}
+      - PPE_MINIO_ROOT_USER=${PPE_MINIO_ROOT_USER:?PPE_MINIO_ROOT_USER must be set}
+      - PPE_MINIO_ROOT_PASSWORD=${PPE_MINIO_ROOT_PASSWORD:?PPE_MINIO_ROOT_PASSWORD must be set}
+      - PPE_MINIO_BUCKET_EVIDENCES=${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
+      - PPE_MINIO_FORCE_PATH_STYLE=${PPE_MINIO_FORCE_PATH_STYLE:-true}
+      - R2_ACCOUNT_ID=${R2_ACCOUNT_ID:-}
+      - R2_BUCKET_NAME=${R2_BUCKET_NAME:-}
+      - R2_ACCESS_KEY_ID=${R2_ACCESS_KEY_ID:-}
+      - R2_SECRET_ACCESS_KEY=${R2_SECRET_ACCESS_KEY:-}
+      - R2_PUBLIC_BASE_URL=${R2_PUBLIC_BASE_URL:-}
+      - R2_PRESIGNED_URL_EXPIRES_IN_SECONDS=${R2_PRESIGNED_URL_EXPIRES_IN_SECONDS:-300}
+      - R2_AVATAR_MAX_FILE_SIZE_MB=${R2_AVATAR_MAX_FILE_SIZE_MB:-5}
+      - GOOGLE_OAUTH_ALLOWED_REDIRECT_URIS=${GOOGLE_OAUTH_ALLOWED_REDIRECT_URIS:?GOOGLE_OAUTH_ALLOWED_REDIRECT_URIS must be set}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - TURNSTILE_ENABLED=${TURNSTILE_ENABLED:-false}
+      - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
+      - RESEND_API_KEY=${RESEND_API_KEY:-}
+      - MAIL_WEBHOOK_URL=${MAIL_WEBHOOK_URL:-}
+      - MAIL_HOST=${MAIL_HOST:-smtp.gmail.com}
+      - MAIL_PORT=${MAIL_PORT:-587}
+      - MAIL_SECURE=${MAIL_SECURE:-false}
+      - MAIL_USER=${MAIL_USER:-}
+      - MAIL_PASS=${MAIL_PASS:-}
+      - MAIL_FROM=${MAIL_FROM:-Smart PPE Monitoring <noreply@smart-ppe.local>}
+      - WEBHOOK_MAX_ATTEMPTS=${WEBHOOK_MAX_ATTEMPTS:-5}
+      - WEBHOOK_TIMEOUT_MS=${WEBHOOK_TIMEOUT_MS:-10000}
+      - SECURITY_CONTACT_EMAIL=${SECURITY_CONTACT_EMAIL:-security@smart-ppe.local}
+      - SECURITY_POLICY_URL=${SECURITY_POLICY_URL:-}
+      - SECURITY_ACKNOWLEDGMENTS_URL=${SECURITY_ACKNOWLEDGMENTS_URL:-}
     depends_on:
       ppe-postgres:
         condition: service_healthy
@@ -240,23 +285,27 @@ services:
     cpus: 1.0
     volumes:
       - ../smart-ppe-site-service/keys/public.key.pem:/app/keys/public.key.pem:ro
-    env_file:
-      - path: ${PROD_ENV_FILE:-.env.prod}
-        required: false
     environment:
       - NODE_ENV=production
       - PORT=8891
       - SITE_PORT=8891
       - SITE_DATABASE_URL=postgresql://ppe_site_user:${PPE_SITE_DB_PASS:?PPE_SITE_DB_PASS must be set}@ppe-postgres:5432/ppe_site_db?schema=public
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:?ALLOWED_ORIGINS must be set}
+      - TRUST_PROXY=${TRUST_PROXY:-loopback,linklocal,uniquelocal}${TRUSTED_PROXY_IPS:+,${TRUSTED_PROXY_IPS}}
+      - JWT_ALGORITHM=${JWT_ALGORITHM:-RS256}
+      - JWT_KEY_ID=${JWT_KEY_ID:-smart-ppe-prod-key-1}
       - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
       - JWT_PUBLIC_KEY=
+      - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set}
       - CAMERA_SERVICE_URL=http://camera-service:8892
       - REPORTING_SERVICE_URL=http://reporting-service:8894
       - REDIS_ENABLED=true
       - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
       - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
-      - TRUST_PROXY=${TRUST_PROXY:-1}
+      - RATE_LIMIT_WINDOW_MS=${RATE_LIMIT_WINDOW_MS:-900000}
+      - RATE_LIMIT_MAX_REQUESTS=${RATE_LIMIT_MAX_REQUESTS:-3000}
     depends_on:
       ppe-postgres:
         condition: service_healthy
@@ -281,21 +330,25 @@ services:
     cpus: 1.0
     volumes:
       - ../smart-ppe-camera-service/keys/public.key.pem:/app/keys/public.key.pem:ro
-    env_file:
-      - path: ${PROD_ENV_FILE:-.env.prod}
-        required: false
     environment:
       - NODE_ENV=production
       - PORT=8892
       - CAMERA_PORT=8892
       - CAMERA_DATABASE_URL=postgresql://ppe_camera_user:${PPE_CAMERA_DB_PASS:?PPE_CAMERA_DB_PASS must be set}@ppe-postgres:5432/ppe_camera_db?schema=public
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:?ALLOWED_ORIGINS must be set}
+      - TRUST_PROXY=${TRUST_PROXY:-loopback,linklocal,uniquelocal}${TRUSTED_PROXY_IPS:+,${TRUSTED_PROXY_IPS}}
+      - JWT_ALGORITHM=${JWT_ALGORITHM:-RS256}
+      - JWT_KEY_ID=${JWT_KEY_ID:-smart-ppe-prod-key-1}
       - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
       - JWT_PUBLIC_KEY=
+      - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set}
       - REDIS_ENABLED=true
       - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
       - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
-      - TRUST_PROXY=${TRUST_PROXY:-1}
+      - RATE_LIMIT_WINDOW_MS=${RATE_LIMIT_WINDOW_MS:-900000}
+      - RATE_LIMIT_MAX_REQUESTS=${RATE_LIMIT_MAX_REQUESTS:-3000}
     depends_on:
       ppe-postgres:
         condition: service_healthy
@@ -320,30 +373,39 @@ services:
     cpus: 1.0
     volumes:
       - ../smart-ppe-incident-service/keys/public.key.pem:/app/keys/public.key.pem:ro
-    env_file:
-      - path: ${PROD_ENV_FILE:-.env.prod}
-        required: false
     environment:
       - NODE_ENV=production
       - PORT=8893
       - INCIDENT_PORT=8893
       - INCIDENT_DATABASE_URL=postgresql://ppe_incident_user:${PPE_INCIDENT_DB_PASS:?PPE_INCIDENT_DB_PASS must be set}@ppe-postgres:5432/ppe_incident_db?schema=public
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:?ALLOWED_ORIGINS must be set}
+      - TRUST_PROXY=${TRUST_PROXY:-loopback,linklocal,uniquelocal}${TRUSTED_PROXY_IPS:+,${TRUSTED_PROXY_IPS}}
+      - JWT_ALGORITHM=${JWT_ALGORITHM:-RS256}
+      - JWT_KEY_ID=${JWT_KEY_ID:-smart-ppe-prod-key-1}
       - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
       - JWT_PUBLIC_KEY=
+      - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set}
       - IDENTITY_SERVICE_URL=http://identity-service:9999
       - CAMERA_SERVICE_URL=http://camera-service:8892
       - NOTIFICATION_SERVICE_URL=http://notification-service:8889
       - PPE_KAFKA_BROKERS=ppe-kafka:29092
       - KAFKA_ENABLED=${INCIDENT_KAFKA_ENABLED:-true}
+      - KAFKA_TOPIC_VIOLATION_DETECTED=${KAFKA_TOPIC_VIOLATION_DETECTED:-ppe.violation.detected}
       - MINIO_ENDPOINT=http://ppe-minio:9000
       - MINIO_PUBLIC_ENDPOINT=${PPE_MINIO_PUBLIC_ENDPOINT:-https://${API_DOMAIN}}
       - PPE_MINIO_ENDPOINT=http://ppe-minio:9000
       - PPE_MINIO_PUBLIC_ENDPOINT=${PPE_MINIO_PUBLIC_ENDPOINT:-https://${API_DOMAIN}}
+      - PPE_MINIO_ROOT_USER=${PPE_MINIO_ROOT_USER:?PPE_MINIO_ROOT_USER must be set}
+      - PPE_MINIO_ROOT_PASSWORD=${PPE_MINIO_ROOT_PASSWORD:?PPE_MINIO_ROOT_PASSWORD must be set}
+      - PPE_MINIO_BUCKET_EVIDENCES=${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
+      - PPE_MINIO_FORCE_PATH_STYLE=${PPE_MINIO_FORCE_PATH_STYLE:-true}
       - REDIS_ENABLED=true
       - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
       - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
-      - TRUST_PROXY=${TRUST_PROXY:-1}
+      - RATE_LIMIT_WINDOW_MS=${RATE_LIMIT_WINDOW_MS:-900000}
+      - RATE_LIMIT_MAX_REQUESTS=${RATE_LIMIT_MAX_REQUESTS:-3000}
     depends_on:
       ppe-postgres:
         condition: service_healthy
@@ -372,30 +434,43 @@ services:
     cpus: 1.0
     volumes:
       - ../smart-ppe-media-service/keys/public.key.pem:/app/keys/public.key.pem:ro
-    env_file:
-      - path: ${PROD_ENV_FILE:-.env.prod}
-        required: false
     environment:
       - NODE_ENV=production
       - PORT=8890
       - MEDIA_PORT=8890
       - MEDIA_DATABASE_URL=postgresql://ppe_media_user:${PPE_MEDIA_DB_PASS:?PPE_MEDIA_DB_PASS must be set}@ppe-postgres:5432/ppe_media_db?schema=public
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:?ALLOWED_ORIGINS must be set}
+      - TRUST_PROXY=${TRUST_PROXY:-loopback,linklocal,uniquelocal}${TRUSTED_PROXY_IPS:+,${TRUSTED_PROXY_IPS}}
+      - JWT_ALGORITHM=${JWT_ALGORITHM:-RS256}
+      - JWT_KEY_ID=${JWT_KEY_ID:-smart-ppe-prod-key-1}
       - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
       - JWT_PUBLIC_KEY=
+      - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
       - S3_ENDPOINT=http://ppe-minio:9000
       - S3_PORT=9000
       - S3_USE_SSL=false
-      - S3_ACCESS_KEY=${PPE_MINIO_ROOT_USER}
-      - S3_SECRET_KEY=${PPE_MINIO_ROOT_PASSWORD}
+      - S3_ACCESS_KEY=${PPE_MINIO_ROOT_USER:?PPE_MINIO_ROOT_USER must be set}
+      - S3_SECRET_KEY=${PPE_MINIO_ROOT_PASSWORD:?PPE_MINIO_ROOT_PASSWORD must be set}
       - S3_BUCKET=${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
       - S3_PUBLIC_ENDPOINT=${PPE_MINIO_PUBLIC_ENDPOINT:-https://${API_DOMAIN}}
       - PPE_MINIO_ENDPOINT=http://ppe-minio:9000
       - PPE_MINIO_PUBLIC_ENDPOINT=${PPE_MINIO_PUBLIC_ENDPOINT:-https://${API_DOMAIN}}
+      - PPE_MINIO_ROOT_USER=${PPE_MINIO_ROOT_USER:?PPE_MINIO_ROOT_USER must be set}
+      - PPE_MINIO_ROOT_PASSWORD=${PPE_MINIO_ROOT_PASSWORD:?PPE_MINIO_ROOT_PASSWORD must be set}
+      - PPE_MINIO_BUCKET_EVIDENCES=${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
+      - PPE_MINIO_FORCE_PATH_STYLE=${PPE_MINIO_FORCE_PATH_STYLE:-true}
+      - R2_ACCOUNT_ID=${R2_ACCOUNT_ID:-}
+      - R2_BUCKET_NAME=${R2_BUCKET_NAME:-}
+      - R2_ACCESS_KEY_ID=${R2_ACCESS_KEY_ID:-}
+      - R2_SECRET_ACCESS_KEY=${R2_SECRET_ACCESS_KEY:-}
+      - R2_PUBLIC_BASE_URL=${R2_PUBLIC_BASE_URL:-}
+      - R2_PRESIGNED_URL_EXPIRES_IN_SECONDS=${R2_PRESIGNED_URL_EXPIRES_IN_SECONDS:-300}
       - REDIS_ENABLED=true
       - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
       - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
-      - TRUST_PROXY=${TRUST_PROXY:-1}
+      - RATE_LIMIT_WINDOW_MS=${RATE_LIMIT_WINDOW_MS:-900000}
+      - RATE_LIMIT_MAX_REQUESTS=${RATE_LIMIT_MAX_REQUESTS:-3000}
     depends_on:
       ppe-postgres:
         condition: service_healthy
@@ -420,25 +495,29 @@ services:
     cpus: 1.0
     volumes:
       - ../smart-ppe-reporting-service/keys/public.key.pem:/app/keys/public.key.pem:ro
-    env_file:
-      - path: ${PROD_ENV_FILE:-.env.prod}
-        required: false
     environment:
       - NODE_ENV=production
       - PORT=8894
       - REPORTING_PORT=8894
       - REPORTING_DATABASE_URL=postgresql://ppe_reporting_user:${PPE_REPORTING_DB_PASS:?PPE_REPORTING_DB_PASS must be set}@ppe-postgres:5432/ppe_reporting_db?schema=public
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:?ALLOWED_ORIGINS must be set}
+      - TRUST_PROXY=${TRUST_PROXY:-loopback,linklocal,uniquelocal}${TRUSTED_PROXY_IPS:+,${TRUSTED_PROXY_IPS}}
+      - JWT_ALGORITHM=${JWT_ALGORITHM:-RS256}
+      - JWT_KEY_ID=${JWT_KEY_ID:-smart-ppe-prod-key-1}
       - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
+      - JWT_PUBLIC_KEY=
+      - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set}
       - INCIDENT_SERVICE_URL=http://incident-service:8893
       - CAMERA_SERVICE_URL=http://camera-service:8892
       - SITE_SERVICE_URL=http://site-service:8891
       - AI_SERVICE_URL=http://ai-service:8000
-      - JWT_PUBLIC_KEY=
       - REDIS_ENABLED=true
       - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
       - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
-      - TRUST_PROXY=${TRUST_PROXY:-1}
+      - RATE_LIMIT_WINDOW_MS=${RATE_LIMIT_WINDOW_MS:-900000}
+      - RATE_LIMIT_MAX_REQUESTS=${RATE_LIMIT_MAX_REQUESTS:-3000}
     depends_on:
       ppe-postgres:
         condition: service_healthy
@@ -463,25 +542,49 @@ services:
     cpus: 1.0
     volumes:
       - ../smart-ppe-notification-service/keys/public.key.pem:/app/keys/public.key.pem:ro
-    env_file:
-      - path: ${PROD_ENV_FILE:-.env.prod}
-        required: false
     environment:
       - NODE_ENV=production
       - PORT=8889
       - NOTIFICATION_PORT=8889
       - NOTIFICATION_DATABASE_URL=postgresql://ppe_notification_user:${PPE_NOTIFICATION_DB_PASS:?PPE_NOTIFICATION_DB_PASS must be set}@ppe-postgres:5432/ppe_notification_db?schema=public
+      - APP_URL=${APP_URL:-https://fe-ppe.vercel.app}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:?ALLOWED_ORIGINS must be set}
+      - TRUST_PROXY=${TRUST_PROXY:-loopback,linklocal,uniquelocal}${TRUSTED_PROXY_IPS:+,${TRUSTED_PROXY_IPS}}
+      - JWT_ALGORITHM=${JWT_ALGORITHM:-RS256}
+      - JWT_KEY_ID=${JWT_KEY_ID:-smart-ppe-prod-key-1}
       - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
       - JWT_PUBLIC_KEY=
+      - JWT_TEMP_SECRET=${JWT_TEMP_SECRET:?JWT_TEMP_SECRET must be set}
+      - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set}
       - IDENTITY_SERVICE_URL=http://identity-service:9999
       - INCIDENT_SERVICE_URL=http://incident-service:8893
       - PPE_MINIO_ENDPOINT=http://ppe-minio:9000
+      - PPE_MINIO_ROOT_USER=${PPE_MINIO_ROOT_USER:?PPE_MINIO_ROOT_USER must be set}
+      - PPE_MINIO_ROOT_PASSWORD=${PPE_MINIO_ROOT_PASSWORD:?PPE_MINIO_ROOT_PASSWORD must be set}
       - PPE_MINIO_BUCKET_EVIDENCES=${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
+      - PPE_MINIO_FORCE_PATH_STYLE=${PPE_MINIO_FORCE_PATH_STYLE:-true}
       - REDIS_ENABLED=true
       - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
       - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
-      - TRUST_PROXY=${TRUST_PROXY:-1}
+      - RATE_LIMIT_WINDOW_MS=${RATE_LIMIT_WINDOW_MS:-900000}
+      - RATE_LIMIT_MAX_REQUESTS=${RATE_LIMIT_MAX_REQUESTS:-3000}
+      - NOTIFICATION_WORKER_ENABLED=${NOTIFICATION_WORKER_ENABLED:-true}
+      - NOTIFICATION_WORKER_INTERVAL_MS=${NOTIFICATION_WORKER_INTERVAL_MS:-60000}
+      - RESEND_API_KEY=${RESEND_API_KEY:-}
+      - MAIL_WEBHOOK_URL=${MAIL_WEBHOOK_URL:-}
+      - MAIL_HOST=${MAIL_HOST:-smtp.gmail.com}
+      - MAIL_PORT=${MAIL_PORT:-587}
+      - MAIL_SECURE=${MAIL_SECURE:-false}
+      - MAIL_USER=${MAIL_USER:-}
+      - MAIL_PASS=${MAIL_PASS:-}
+      - MAIL_FROM=${MAIL_FROM:-Smart PPE Monitoring <noreply@smart-ppe.local>}
+      - ZALO_BOT_TOKEN=${ZALO_BOT_TOKEN:-}
+      - ZALO_BOT_MODE=${ZALO_BOT_MODE:-disabled}
+      - ZALO_BOT_WEBHOOK_SECRET=${ZALO_BOT_WEBHOOK_SECRET:-}
+      - ZALO_BOT_POLLING_TIMEOUT_S=${ZALO_BOT_POLLING_TIMEOUT_S:-30}
+      - ZALO_BOT_ACCOUNT_NAME=${ZALO_BOT_ACCOUNT_NAME:-}
     depends_on:
       ppe-postgres:
         condition: service_healthy
@@ -514,9 +617,6 @@ services:
       - ../smart-ppe-identity-service/keys/public.key.pem:/app/keys/public.key.pem:ro
       - ppe_ai_data:/data
       - ppe_ai_uploads:/app/test-ui/uploads
-    env_file:
-      - path: ${PROD_ENV_FILE:-.env.prod}
-        required: false
     environment:
       - PORT=8000
       - BACKEND_BASE_URL=http://incident-service:8893
@@ -527,11 +627,13 @@ services:
       - IDENTITY_SERVICE_URL=http://identity-service:9999
       - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
       - JWT_PUBLIC_KEY_PATH=/app/keys/public.key.pem
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set}
+      - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
       - KAFKA_ENABLED=${AI_KAFKA_ENABLED:-true}
       - KAFKA_BROKER=ppe-kafka:29092
       - MINIO_ENDPOINT=ppe-minio:9000
-      - MINIO_ACCESS_KEY=${PPE_MINIO_ROOT_USER}
-      - MINIO_SECRET_KEY=${PPE_MINIO_ROOT_PASSWORD}
+      - MINIO_ACCESS_KEY=${PPE_MINIO_ROOT_USER:?PPE_MINIO_ROOT_USER must be set}
+      - MINIO_SECRET_KEY=${PPE_MINIO_ROOT_PASSWORD:?PPE_MINIO_ROOT_PASSWORD must be set}
       - MINIO_SECURE=false
       - MINIO_BUCKET=${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
       - LIVE_DISPATCH_ENABLED=${LIVE_DISPATCH_ENABLED:-true}
