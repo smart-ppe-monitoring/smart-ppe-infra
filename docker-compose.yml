@@ -196,6 +196,29 @@ services:
       retries: 5
       start_period: 10s
 
+  # ── 5b. MinIO Bucket & Camera-Videos Public Read Init (one-shot) ────────────
+  minio-init:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: ppe_minio_init
+    restart: "no"
+    depends_on:
+      ppe-minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    environment:
+      HOME: /tmp
+      MINIO_ROOT_USER: ${PPE_MINIO_ROOT_USER:-minio_admin}
+      MINIO_ROOT_PASSWORD: ${PPE_MINIO_ROOT_PASSWORD:-minio_admin_secret}
+      BUCKET_NAME: ${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
+    command:
+      - |
+        mc alias set local http://ppe-minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" && \
+        mc mb --ignore-existing "local/$$BUCKET_NAME" && \
+        mc anonymous set none "local/$$BUCKET_NAME" && \
+        mc anonymous set download "local/$$BUCKET_NAME/camera-videos"
+    networks:
+      - ppe_infra_net
+
   # ── 6. Traefik v3 API Gateway & Ingress ─────────────────────────────────────
   traefik:
     image: traefik:v3.3
