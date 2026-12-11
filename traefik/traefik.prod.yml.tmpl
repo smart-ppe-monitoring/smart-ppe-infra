@@ -31,6 +31,11 @@ accessLog:
 entryPoints:
   web:
     address: ":80"
+    transport:
+      respondingTimeouts:
+        readTimeout: 300s
+        writeTimeout: 0s
+        idleTimeout: 180s
     http:
       redirections:
         entryPoint:
@@ -40,6 +45,11 @@ entryPoints:
 
   websecure:
     address: ":443"
+    transport:
+      respondingTimeouts:
+        readTimeout: 300s
+        writeTimeout: 0s
+        idleTimeout: 180s
     forwardedHeaders:
       trustedIPs:
         - "127.0.0.1/32"

@@ -192,7 +192,7 @@ services:
       retries: 5
       start_period: 10s
 
-  # ── 5b. MinIO Bucket & Camera-Videos Public Read Init (one-shot) ────────────
+  # ── 5b. MinIO Bucket & Private Camera-Videos Policy Init (one-shot) ────────
   minio-init:
     image: cgr.dev/chainguard/minio:latest
     container_name: ppe_minio_init
@@ -211,7 +211,7 @@ services:
         mc alias set local http://ppe-minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" && \
         mc mb --ignore-existing "local/$$BUCKET_NAME" && \
         mc anonymous set none "local/$$BUCKET_NAME" && \
-        mc anonymous set download "local/$$BUCKET_NAME/camera-videos"
+        mc anonymous set none "local/$$BUCKET_NAME/camera-videos"
     networks:
       - ppe_infra_net
 

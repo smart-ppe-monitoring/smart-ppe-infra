@@ -129,6 +129,12 @@ http:
         prefixes:
           - "/studio"
 
+    # ── 9. Upload Max Body Guard (chỉ áp dụng cho /upload, tách khỏi MJPEG stream) ─
+    upload-max-body:
+      buffering:
+        maxRequestBodyBytes: 262144000
+        memRequestBodyBytes: 2097152
+
   # ── Routers & Services (Định tuyến 6 Microservices PPE Monitoring) ─────────
   routers:
     # 1. Site Service (:8891)
@@ -203,7 +209,7 @@ http:
 
     # 6. Media / Storage Service (:8890)
     media:
-      rule: "PathPrefix(`/api/v1/files`)"
+      rule: "PathPrefix(`/api/v1/files`) && !PathRegexp(`^/api/v1/(?i:files/internal)`)"
       entryPoints:
         - web
       service: media-service
@@ -215,9 +221,9 @@ http:
         - request-id
         - inject-gateway-secret
 
-    # 7. AI Vision Live Service (:8000) - MJPEG stream, models, upload & health
+    # 7. AI Vision Live Service (:8000) - MJPEG stream & models (không expose /health & không buffer upload)
     ai-live:
-      rule: "PathPrefix(`/api/live`) || Path(`/api/models`) || Path(`/api/upload`) || Path(`/health`)"
+      rule: "PathPrefix(`/api/live`) || Path(`/api/models`)"
       entryPoints:
         - web
       service: ai-service
@@ -227,10 +233,26 @@ http:
         - security-headers
         - global-ratelimit
         - request-id
+        - inject-gateway-secret
 
-    # 7b. AI Studio API Alias (/studio/api/live|models|upload -> ai-service /api/*)
+    # 7a. AI Upload Router (:8000) - Tách riêng upload 250MB để tránh buffering trên MJPEG stream
+    ai-upload:
+      rule: "Path(`/api/upload`)"
+      entryPoints:
+        - web
+      service: ai-service
+      priority: 110
+      middlewares:
+        - media-cors-headers
+        - security-headers
+        - global-ratelimit
+        - request-id
+        - inject-gateway-secret
+        - upload-max-body
+
+    # 7b. AI Studio API Alias (/studio/api/live|models -> ai-service /api/*)
     ai-studio:
-      rule: "PathPrefix(`/studio/api/live`) || PathPrefix(`/studio/api/models`) || PathPrefix(`/studio/api/upload`)"
+      rule: "PathPrefix(`/studio/api/live`) || PathPrefix(`/studio/api/models`)"
       entryPoints:
         - web
       service: ai-service
@@ -240,6 +262,23 @@ http:
         - security-headers
         - global-ratelimit
         - request-id
+        - inject-gateway-secret
+        - strip-studio-prefix
+
+    # 7c. AI Studio Upload Alias (/studio/api/upload -> ai-service /api/upload)
+    ai-studio-upload:
+      rule: "PathPrefix(`/studio/api/upload`)"
+      entryPoints:
+        - web
+      service: ai-service
+      priority: 110
+      middlewares:
+        - media-cors-headers
+        - security-headers
+        - global-ratelimit
+        - request-id
+        - inject-gateway-secret
+        - upload-max-body
         - strip-studio-prefix
 
     # 8. MinIO Presigned Evidence Path-Style Proxy & Health (:9000)
@@ -257,7 +296,7 @@ http:
 
     # 9. Identity & Core API Catch-All (:9999) - Auth, Users, RBAC, System, Docs, Health
     app-api:
-      rule: "(PathPrefix(`/api/v1`) && !PathRegexp(`^/api/v1/(?i:cameras/internal|incidents/internal|notifications/internal|users/internal|safety-rules/internal|ai-models/internal|statistics/internal|integration/ai-vision)`)) || PathPrefix(`/.well-known`) || PathPrefix(`/api/docs`)"
+      rule: "(PathPrefix(`/api/v1`) && !PathRegexp(`^/api/v1/(?i:cameras/internal|incidents/internal|notifications/internal|users/internal|safety-rules/internal|ai-models/internal|statistics/internal|files/internal|integration/ai-vision)`)) || PathPrefix(`/.well-known`) || PathPrefix(`/api/docs`)"
       entryPoints:
         - web
       service: app-api
@@ -285,9 +324,6 @@ http:
 
     camera-service:
       loadBalancer:
-        serversTransport: streaming-transport
-        responseForwarding:
-          flushInterval: "100ms"
         servers:
           - url: "http://camera-service:8892"
 

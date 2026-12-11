@@ -299,12 +299,13 @@ log "Ensuring uuid_generate_v7() function and ownership on all 7 databases..."
 dc exec -T ppe-postgres psql -v ON_ERROR_STOP=1 -U "${PPE_POSTGRES_USER:-postgres}" < "${SCRIPT_DIR}/init-uuidv7.sql" >/dev/null
 
 BUCKET_NAME="${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}"
-log "Ensuring MinIO bucket '${BUCKET_NAME}' and public download policy on '${BUCKET_NAME}/camera-videos'..."
+log "Ensuring MinIO bucket '${BUCKET_NAME}' and strict private policy on '${BUCKET_NAME}/camera-videos'..."
 MINIO_READY=false
 for _ in $(seq 1 15); do
   if dc exec -T ppe-minio mc alias set local http://127.0.0.1:9000 "${PPE_MINIO_ROOT_USER}" "${PPE_MINIO_ROOT_PASSWORD}" >/dev/null 2>&1; then
     dc exec -T ppe-minio mc mb --ignore-existing "local/${BUCKET_NAME}" >/dev/null 2>&1 || true
-    dc exec -T ppe-minio mc anonymous set download "local/${BUCKET_NAME}/camera-videos" >/dev/null 2>&1 || die "Failed to set anonymous download policy on local/${BUCKET_NAME}/camera-videos"
+    dc exec -T ppe-minio mc anonymous set none "local/${BUCKET_NAME}" >/dev/null 2>&1 || true
+    dc exec -T ppe-minio mc anonymous set none "local/${BUCKET_NAME}/camera-videos" >/dev/null 2>&1 || die "Failed to set private policy on local/${BUCKET_NAME}/camera-videos"
     MINIO_READY=true
     break
   fi

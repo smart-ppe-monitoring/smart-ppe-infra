@@ -196,7 +196,7 @@ services:
       retries: 5
       start_period: 10s
 
-  # ── 5b. MinIO Bucket & Camera-Videos Public Read Init (one-shot) ────────────
+  # ── 5b. MinIO Bucket & Private Camera-Videos Policy Init (one-shot) ────────
   minio-init:
     image: cgr.dev/chainguard/minio:latest
     container_name: ppe_minio_init
@@ -215,7 +215,7 @@ services:
         mc alias set local http://ppe-minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" && \
         mc mb --ignore-existing "local/$$BUCKET_NAME" && \
         mc anonymous set none "local/$$BUCKET_NAME" && \
-        mc anonymous set download "local/$$BUCKET_NAME/camera-videos"
+        mc anonymous set none "local/$$BUCKET_NAME/camera-videos"
     networks:
       - ppe_infra_net
 
@@ -277,6 +277,8 @@ services:
       - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-}
       - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
+      - MEDIA_SERVICE_URL=http://media-service:8890
+      - CAMERA_PING_ALLOWED_CIDRS=${CAMERA_PING_ALLOWED_CIDRS:-}
       - TRUST_PROXY=1
       - NOTIFICATION_SERVICE_STANDALONE=true
       - S3_ENDPOINT=http://ppe-minio:9000
@@ -337,6 +339,8 @@ services:
       - REDIS_PORT=6379
       - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
+      - MEDIA_SERVICE_URL=http://media-service:8890
+      - CAMERA_PING_ALLOWED_CIDRS=${CAMERA_PING_ALLOWED_CIDRS:-}
       - TRUST_PROXY=1
     depends_on:
       ppe-postgres:
@@ -380,6 +384,8 @@ services:
       - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-}
       - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
+      - MEDIA_SERVICE_URL=http://media-service:8890
+      - CAMERA_PING_ALLOWED_CIDRS=${CAMERA_PING_ALLOWED_CIDRS:-}
       - TRUST_PROXY=1
     depends_on:
       ppe-postgres:
@@ -432,6 +438,8 @@ services:
       - MINIO_PUBLIC_ENDPOINT=${PPE_MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}
       - PPE_MINIO_PUBLIC_ENDPOINT=${PPE_MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}
       - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
+      - MEDIA_SERVICE_URL=http://media-service:8890
+      - CAMERA_PING_ALLOWED_CIDRS=${CAMERA_PING_ALLOWED_CIDRS:-}
       - TRUST_PROXY=1
     depends_on:
       ppe-postgres:
@@ -488,6 +496,8 @@ services:
       - PPE_MINIO_PUBLIC_ENDPOINT=${PPE_MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}
       - PPE_MINIO_BUCKET_EVIDENCES=${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
       - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
+      - MEDIA_SERVICE_URL=http://media-service:8890
+      - CAMERA_PING_ALLOWED_CIDRS=${CAMERA_PING_ALLOWED_CIDRS:-}
       - TRUST_PROXY=1
     depends_on:
       ppe-postgres:
@@ -535,6 +545,8 @@ services:
       - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-}
       - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
+      - MEDIA_SERVICE_URL=http://media-service:8890
+      - CAMERA_PING_ALLOWED_CIDRS=${CAMERA_PING_ALLOWED_CIDRS:-}
       - TRUST_PROXY=1
     depends_on:
       ppe-postgres:
@@ -583,6 +595,8 @@ services:
       - PPE_MINIO_ENDPOINT=${PPE_MINIO_ENDPOINT:-http://ppe-minio:9000}
       - PPE_MINIO_BUCKET_EVIDENCES=${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
       - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
+      - MEDIA_SERVICE_URL=http://media-service:8890
+      - CAMERA_PING_ALLOWED_CIDRS=${CAMERA_PING_ALLOWED_CIDRS:-}
       - TRUST_PROXY=1
       - ZALO_BOT_TOKEN=${ZALO_BOT_TOKEN:-}
       - ZALO_BOT_MODE=${ZALO_BOT_MODE:-disabled}
@@ -628,6 +642,7 @@ services:
       - INCIDENT_SERVICE_URL=http://incident-service:8893
       - CAMERA_SERVICE_URL=http://camera-service:8892
       - SITE_SERVICE_URL=http://site-service:8891
+      - MEDIA_SERVICE_URL=http://media-service:8890
       - REPORTING_SERVICE_URL=http://reporting-service:8894
       - IDENTITY_SERVICE_URL=http://identity-service:9999
       - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
@@ -649,6 +664,9 @@ services:
       - LIVE_MAX_SESSIONS=${LIVE_MAX_SESSIONS:-16}
       - AI_ALLOWED_HOSTS=${AI_ALLOWED_HOSTS:-localhost,127.0.0.1,ai-service}
       - LIVE_ALLOWED_RTSP_HOSTS=${LIVE_ALLOWED_RTSP_HOSTS:-}
+      - LIVE_ALLOWED_RTSP_CIDRS=${LIVE_ALLOWED_RTSP_CIDRS:-}
+      - LIVE_MAX_VIEWERS_PER_CAMERA=${LIVE_MAX_VIEWERS_PER_CAMERA:-8}
+      - LIVE_STALE_SESSION_TTL_S=${LIVE_STALE_SESSION_TTL_S:-300}
       - LIVE_ALLOW_HTTP_STREAMS=${LIVE_ALLOW_HTTP_STREAMS:-true}
       - LIVE_UPLOAD_MAX_MB=${LIVE_UPLOAD_MAX_MB:-200}
       - LIVE_UPLOAD_MAX_FILES=${LIVE_UPLOAD_MAX_FILES:-20}

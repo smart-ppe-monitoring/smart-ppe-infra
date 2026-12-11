@@ -42,6 +42,11 @@ accessLog:
 entryPoints:
   web:
     address: ":80"
+    transport:
+      respondingTimeouts:
+        readTimeout: 300s
+        writeTimeout: 0s
+        idleTimeout: 180s
     # Không redirect HTTP -> HTTPS trong dev (cho phép truy cập http://localhost:80 trực tiếp)
     # http:
     #   redirections:
@@ -52,6 +57,11 @@ entryPoints:
 
   websecure:
     address: ":443"
+    transport:
+      respondingTimeouts:
+        readTimeout: 300s
+        writeTimeout: 0s
+        idleTimeout: 180s
     http:
       tls:
         certResolver: letsencrypt

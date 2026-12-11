@@ -121,6 +121,12 @@ http:
         prefixes:
           - "/studio"
 
+    # ── 8. Upload Max Body Guard (chỉ áp dụng cho /upload, tách khỏi MJPEG stream) ─
+    upload-max-body:
+      buffering:
+        maxRequestBodyBytes: 262144000
+        memRequestBodyBytes: 2097152
+
   # ── Routers (HTTPS websecure + Let's Encrypt) ─────────────────────────────
   routers:
     # 1. Site Service (:8891)
@@ -205,7 +211,7 @@ http:
 
     # 6. Media / Storage Service (:8890)
     media:
-      rule: "Host(`__API_DOMAIN__`) && PathPrefix(`/api/v1/files`)"
+      rule: "Host(`__API_DOMAIN__`) && PathPrefix(`/api/v1/files`) && !PathRegexp(`^/api/v1/(?i:files/internal)`)"
       entryPoints:
         - websecure
       tls:
@@ -219,9 +225,9 @@ http:
         - request-id
         - inject-gateway-secret
 
-    # 7. AI Vision Live Service (:8000) - MJPEG stream, models, upload & health
+    # 7. AI Vision Live Service (:8000) - MJPEG stream & models (không expose /health & không buffer upload)
     ai-live:
-      rule: "Host(`__API_DOMAIN__`) && (PathPrefix(`/api/live`) || Path(`/api/models`) || Path(`/api/upload`) || Path(`/health`))"
+      rule: "Host(`__API_DOMAIN__`) && (PathPrefix(`/api/live`) || Path(`/api/models`))"
       entryPoints:
         - websecure
       tls:
@@ -233,10 +239,28 @@ http:
         - security-headers
         - global-ratelimit
         - request-id
+        - inject-gateway-secret
 
-    # 7b. AI Studio API Alias (/studio/api/live|models|upload -> ai-service /api/*)
+    # 7a. AI Upload Router (:8000)
+    ai-upload:
+      rule: "Host(`__API_DOMAIN__`) && Path(`/api/upload`)"
+      entryPoints:
+        - websecure
+      tls:
+        certResolver: letsencrypt
+      service: ai-service
+      priority: 110
+      middlewares:
+        - media-cors-headers
+        - security-headers
+        - global-ratelimit
+        - request-id
+        - inject-gateway-secret
+        - upload-max-body
+
+    # 7b. AI Studio API Alias (/studio/api/live|models -> ai-service /api/*)
     ai-studio:
-      rule: "Host(`__API_DOMAIN__`) && (PathPrefix(`/studio/api/live`) || PathPrefix(`/studio/api/models`) || PathPrefix(`/studio/api/upload`))"
+      rule: "Host(`__API_DOMAIN__`) && (PathPrefix(`/studio/api/live`) || PathPrefix(`/studio/api/models`))"
       entryPoints:
         - websecure
       tls:
@@ -248,6 +272,25 @@ http:
         - security-headers
         - global-ratelimit
         - request-id
+        - inject-gateway-secret
+        - strip-studio-prefix
+
+    # 7c. AI Studio Upload Alias
+    ai-studio-upload:
+      rule: "Host(`__API_DOMAIN__`) && PathPrefix(`/studio/api/upload`)"
+      entryPoints:
+        - websecure
+      tls:
+        certResolver: letsencrypt
+      service: ai-service
+      priority: 110
+      middlewares:
+        - media-cors-headers
+        - security-headers
+        - global-ratelimit
+        - request-id
+        - inject-gateway-secret
+        - upload-max-body
         - strip-studio-prefix
 
     # 8. MinIO Presigned Evidence Path-Style Proxy & Health (:9000)
@@ -267,7 +310,7 @@ http:
 
     # 9. Identity & Core API Catch-All (:9999)
     app-api:
-      rule: "Host(`__API_DOMAIN__`) && ((PathPrefix(`/api/v1`) && !PathRegexp(`^/api/v1/(?i:cameras/internal|incidents/internal|notifications/internal|users/internal|safety-rules/internal|ai-models/internal|statistics/internal|integration/ai-vision)`)) || PathPrefix(`/.well-known`))"
+      rule: "Host(`__API_DOMAIN__`) && ((PathPrefix(`/api/v1`) && !PathRegexp(`^/api/v1/(?i:cameras/internal|incidents/internal|notifications/internal|users/internal|safety-rules/internal|ai-models/internal|statistics/internal|files/internal|integration/ai-vision)`)) || PathPrefix(`/.well-known`))"
       entryPoints:
         - websecure
       tls:
@@ -297,9 +340,6 @@ http:
 
     camera-service:
       loadBalancer:
-        serversTransport: streaming-transport
-        responseForwarding:
-          flushInterval: "100ms"
         servers:
           - url: "http://camera-service:8892"
 

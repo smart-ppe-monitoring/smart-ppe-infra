@@ -344,6 +344,8 @@ services:
       - JWT_PUBLIC_KEY=
       - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
       - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set}
+      - MEDIA_SERVICE_URL=http://media-service:8890
+      - CAMERA_PING_ALLOWED_CIDRS=${CAMERA_PING_ALLOWED_CIDRS:-}
       - REDIS_ENABLED=true
       - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
@@ -625,6 +627,7 @@ services:
       - INCIDENT_SERVICE_URL=http://incident-service:8893
       - CAMERA_SERVICE_URL=http://camera-service:8892
       - SITE_SERVICE_URL=http://site-service:8891
+      - MEDIA_SERVICE_URL=http://media-service:8890
       - REPORTING_SERVICE_URL=http://reporting-service:8894
       - IDENTITY_SERVICE_URL=http://identity-service:9999
       - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
@@ -648,6 +651,9 @@ services:
       - LIVE_MAX_SESSIONS=${LIVE_MAX_SESSIONS:-4}
       - AI_ALLOWED_HOSTS=localhost,127.0.0.1,ai-service,${API_DOMAIN}
       - LIVE_ALLOWED_RTSP_HOSTS=${LIVE_ALLOWED_RTSP_HOSTS:-}
+      - LIVE_ALLOWED_RTSP_CIDRS=${LIVE_ALLOWED_RTSP_CIDRS:-}
+      - LIVE_MAX_VIEWERS_PER_CAMERA=${LIVE_MAX_VIEWERS_PER_CAMERA:-8}
+      - LIVE_STALE_SESSION_TTL_S=${LIVE_STALE_SESSION_TTL_S:-300}
       - LIVE_ALLOW_HTTP_STREAMS=${LIVE_ALLOW_HTTP_STREAMS:-true}
       - LIVE_UPLOAD_MAX_MB=${LIVE_UPLOAD_MAX_MB:-200}
       - LIVE_UPLOAD_MAX_FILES=${LIVE_UPLOAD_MAX_FILES:-20}
