@@ -345,6 +345,8 @@ services:
     depends_on:
       ppe-postgres:
         condition: service_healthy
+      ppe-redis:
+        condition: service_healthy
       identity-service:
         condition: service_started
     networks:
@@ -389,6 +391,8 @@ services:
       - TRUST_PROXY=1
     depends_on:
       ppe-postgres:
+        condition: service_healthy
+      ppe-redis:
         condition: service_healthy
       identity-service:
         condition: service_started
@@ -502,6 +506,8 @@ services:
     depends_on:
       ppe-postgres:
         condition: service_healthy
+      ppe-redis:
+        condition: service_healthy
       identity-service:
         condition: service_started
     networks:
@@ -550,6 +556,8 @@ services:
       - TRUST_PROXY=1
     depends_on:
       ppe-postgres:
+        condition: service_healthy
+      ppe-redis:
         condition: service_healthy
       identity-service:
         condition: service_started

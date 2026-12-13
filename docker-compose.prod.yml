@@ -310,6 +310,8 @@ services:
     depends_on:
       ppe-postgres:
         condition: service_healthy
+      ppe-redis:
+        condition: service_healthy
       identity-service:
         condition: service_started
     networks:
@@ -354,6 +356,8 @@ services:
       - RATE_LIMIT_MAX_REQUESTS=${RATE_LIMIT_MAX_REQUESTS:-3000}
     depends_on:
       ppe-postgres:
+        condition: service_healthy
+      ppe-redis:
         condition: service_healthy
       identity-service:
         condition: service_started
@@ -477,6 +481,8 @@ services:
     depends_on:
       ppe-postgres:
         condition: service_healthy
+      ppe-redis:
+        condition: service_healthy
       identity-service:
         condition: service_started
     networks:
@@ -523,6 +529,8 @@ services:
       - RATE_LIMIT_MAX_REQUESTS=${RATE_LIMIT_MAX_REQUESTS:-3000}
     depends_on:
       ppe-postgres:
+        condition: service_healthy
+      ppe-redis:
         condition: service_healthy
       identity-service:
         condition: service_started
