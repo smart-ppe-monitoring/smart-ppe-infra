@@ -113,6 +113,7 @@ http:
           - "ETag"
           - "Content-Length"
           - "Content-Type"
+          - "Content-Disposition"
           - "X-Live-Max-Sessions"
         accessControlAllowOriginList:
           - "http://localhost:3000"

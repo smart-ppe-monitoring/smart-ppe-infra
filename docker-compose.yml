@@ -560,7 +560,7 @@ services:
       ppe-redis:
         condition: service_healthy
       identity-service:
-        condition: service_started
+        condition: service_healthy
     networks:
       - ppe_infra_net
     healthcheck:
