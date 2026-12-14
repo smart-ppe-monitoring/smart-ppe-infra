@@ -93,14 +93,14 @@ services:
     mem_limit: 1g
     cpus: 1.0
     ports:
-      - "127.0.0.1:${PPE_KAFKA_PORT:-9092}:9092"
+      - "127.0.0.1:${PPE_KAFKA_PORT:-19092}:9092"
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: "broker,controller"
       KAFKA_CONTROLLER_QUORUM_VOTERS: "1@ppe-kafka:29093"
       CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
       KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:29092,CONTROLLER://0.0.0.0:29093,PLAINTEXT_HOST://0.0.0.0:9092"
-      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://ppe-kafka:29092,PLAINTEXT_HOST://localhost:${PPE_KAFKA_PORT:-9092}"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://ppe-kafka:29092,PLAINTEXT_HOST://localhost:${PPE_KAFKA_PORT:-19092}"
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT"
       KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
       KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
@@ -278,6 +278,7 @@ services:
       - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-}
       - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
       - MEDIA_SERVICE_URL=http://media-service:8890
+      - SITE_SERVICE_URL=http://site-service:8891
       - CAMERA_PING_ALLOWED_CIDRS=${CAMERA_PING_ALLOWED_CIDRS:-}
       - TRUST_PROXY=1
       - NOTIFICATION_SERVICE_STANDALONE=true
@@ -319,7 +320,7 @@ services:
     mem_limit: 512m
     cpus: 1.0
     ports:
-      - "127.0.0.1:8891:8891"
+      - "127.0.0.1:${PPE_SITE_PORT:-18891}:8891"
     volumes:
       - ../smart-ppe-site-service/keys:/app/keys:ro
     env_file:
@@ -333,6 +334,7 @@ services:
       - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
       - CAMERA_SERVICE_URL=http://camera-service:8892
       - REPORTING_SERVICE_URL=http://reporting-service:8894
+      - IDENTITY_SERVICE_URL=http://identity-service:9999
       - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-}
       - REDIS_ENABLED=true
       - REDIS_HOST=ppe-redis
@@ -368,7 +370,7 @@ services:
     mem_limit: 512m
     cpus: 1.0
     ports:
-      - "127.0.0.1:8892:8892"
+      - "127.0.0.1:${PPE_CAMERA_PORT:-18892}:8892"
     volumes:
       - ../smart-ppe-camera-service/keys:/app/keys:ro
     env_file:
@@ -415,7 +417,7 @@ services:
     mem_limit: 512m
     cpus: 1.0
     ports:
-      - "127.0.0.1:8893:8893"
+      - "127.0.0.1:${PPE_INCIDENT_PORT:-18893}:8893"
     volumes:
       - ../smart-ppe-incident-service/keys:/app/keys:ro
     env_file:
@@ -473,7 +475,7 @@ services:
     mem_limit: 512m
     cpus: 1.0
     ports:
-      - "127.0.0.1:8890:8890"
+      - "127.0.0.1:${PPE_MEDIA_PORT:-18890}:8890"
     volumes:
       - ../smart-ppe-media-service/keys:/app/keys:ro
     env_file:
@@ -529,7 +531,7 @@ services:
     mem_limit: 512m
     cpus: 1.0
     ports:
-      - "127.0.0.1:8894:8894"
+      - "127.0.0.1:${PPE_REPORTING_PORT:-18894}:8894"
     volumes:
       - ../smart-ppe-reporting-service/keys:/app/keys:ro
     env_file:
@@ -580,7 +582,7 @@ services:
     mem_limit: 512m
     cpus: 1.0
     ports:
-      - "127.0.0.1:8889:8889"
+      - "127.0.0.1:${PPE_NOTIFICATION_PORT:-18889}:8889"
     volumes:
       - ../smart-ppe-notification-service/keys:/app/keys:ro
     env_file:

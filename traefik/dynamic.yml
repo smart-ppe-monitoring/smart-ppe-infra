@@ -35,6 +35,15 @@ http:
           ipStrategy:
             depth: 0 # [SEC-03] Direct client TCP RemoteAddr (depth: 0) to prevent X-Forwarded-For spoofing
 
+    # ── 2b. Tighter Auth Endpoint Rate Limiting [M7] ──────────────────────────
+    auth-ratelimit:
+      rateLimit:
+        average: 20
+        burst: 40
+        sourceCriterion:
+          ipStrategy:
+            depth: 0
+
     # ── 3. Request ID Injection ────────────────────────────────────────────────
     request-id:
       headers:
@@ -73,6 +82,7 @@ http:
           - "Cache-Control"
           - "Pragma"
           - "Expires"
+          - "X-Refresh-Token"
         accessControlExposeHeaders:
           - "Content-Disposition"
           - "X-Request-Id"
@@ -118,8 +128,6 @@ http:
           - "Content-Type"
           - "Content-Disposition"
           - "X-Live-Max-Sessions"
-        accessControlExposeHeaders:
-          - "Content-Disposition"
           - "X-Request-Id"
         accessControlAllowOriginList:
           - "http://localhost:3000"
@@ -146,7 +154,7 @@ http:
   routers:
     # 1. Site Service (:8891)
     sites:
-      rule: "PathPrefix(`/api/v1/sites`) || PathPrefix(`/api/v1/zones`) || PathPrefix(`/api/v1/restricted-areas`) || (PathPrefix(`/api/v1/safety-rules`) && !PathRegexp(`^/api/v1/(?i:safety-rules/internal)`))"
+      rule: "(PathPrefix(`/api/v1/sites`) && !PathRegexp(`^/api/v1/(?i:sites/internal)`)) || PathPrefix(`/api/v1/zones`) || PathPrefix(`/api/v1/restricted-areas`) || (PathPrefix(`/api/v1/safety-rules`) && !PathRegexp(`^/api/v1/(?i:safety-rules/internal)`))"
       entryPoints:
         - web
       service: site-service
@@ -301,9 +309,23 @@ http:
         - global-ratelimit
         - request-id
 
+    # 8b. Identity Auth Routes with tighter gateway rate limiting (:9999)
+    identity-auth:
+      rule: "PathPrefix(`/api/v1/auth`)"
+      entryPoints:
+        - web
+      service: app-api
+      priority: 100
+      middlewares:
+        - cors-headers
+        - security-headers
+        - auth-ratelimit
+        - request-id
+        - inject-gateway-secret
+
     # 9. Identity & Core API Catch-All (:9999) - Auth, Users, RBAC, System, Docs, Health
     app-api:
-      rule: "(PathPrefix(`/api/v1`) && !PathRegexp(`^/api/v1/(?i:cameras/internal|incidents/internal|notifications/internal|users/internal|safety-rules/internal|ai-models/internal|statistics/internal|files/internal|integration/ai-vision)`)) || PathPrefix(`/.well-known`) || PathPrefix(`/api/docs`)"
+      rule: "(PathPrefix(`/api/v1`) && !PathRegexp(`^/api/v1/(?i:cameras/internal|incidents/internal|notifications/internal|users/internal|sites/internal|safety-rules/internal|ai-models/internal|statistics/internal|files/internal|integration/ai-vision)`)) || PathPrefix(`/.well-known`) || PathPrefix(`/api/docs`)"
       entryPoints:
         - web
       service: app-api
