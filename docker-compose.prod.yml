@@ -527,13 +527,16 @@ services:
       - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
       - RATE_LIMIT_WINDOW_MS=${RATE_LIMIT_WINDOW_MS:-900000}
       - RATE_LIMIT_MAX_REQUESTS=${RATE_LIMIT_MAX_REQUESTS:-3000}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:?ENCRYPTION_KEY must be set}
+      - AI_SERVICE_SYNC_ENABLED=${AI_SERVICE_SYNC_ENABLED:-true}
+      - AI_SERVICE_SYNC_TIMEOUT_MS=${AI_SERVICE_SYNC_TIMEOUT_MS:-3000}
     depends_on:
       ppe-postgres:
         condition: service_healthy
       ppe-redis:
         condition: service_healthy
       identity-service:
-        condition: service_started
+        condition: service_healthy
     networks:
       - ppe_infra_net
     healthcheck:
@@ -630,6 +633,8 @@ services:
       - ppe_ai_data:/data
       - ppe_ai_uploads:/app/test-ui/uploads
     environment:
+      - NODE_ENV=production
+      - APP_ENV=production
       - PORT=8000
       - BACKEND_BASE_URL=http://incident-service:8893
       - INCIDENT_SERVICE_URL=http://incident-service:8893
@@ -652,6 +657,7 @@ services:
       - LIVE_DISPATCH_ENABLED=${LIVE_DISPATCH_ENABLED:-true}
       - AI_AUTO_SYNC_ENABLED=${AI_AUTO_SYNC_ENABLED:-true}
       - AI_CAMERA_SYNC_INTERVAL_S=${AI_CAMERA_SYNC_INTERVAL_S:-15}
+      - AI_MODEL_POLL_INTERVAL_S=${AI_MODEL_POLL_INTERVAL_S:-60}
       - AI_TELEMETRY_ENABLED=${AI_TELEMETRY_ENABLED:-true}
       - AI_TELEMETRY_PUSH_INTERVAL_S=${AI_TELEMETRY_PUSH_INTERVAL_S:-30}
       - YOLO_MODEL_PATH=${YOLO_MODEL_PATH:-models/yolo11s_joint_phase3.pt}
@@ -662,7 +668,7 @@ services:
       - LIVE_ALLOWED_RTSP_CIDRS=${LIVE_ALLOWED_RTSP_CIDRS:-}
       - LIVE_MAX_VIEWERS_PER_CAMERA=${LIVE_MAX_VIEWERS_PER_CAMERA:-8}
       - LIVE_STALE_SESSION_TTL_S=${LIVE_STALE_SESSION_TTL_S:-300}
-      - LIVE_ALLOW_HTTP_STREAMS=${LIVE_ALLOW_HTTP_STREAMS:-true}
+      - LIVE_ALLOW_HTTP_STREAMS=${LIVE_ALLOW_HTTP_STREAMS:-false}
       - LIVE_UPLOAD_MAX_MB=${LIVE_UPLOAD_MAX_MB:-200}
       - LIVE_UPLOAD_MAX_FILES=${LIVE_UPLOAD_MAX_FILES:-20}
       - LIVE_UPLOAD_MAX_AGE_HOURS=${LIVE_UPLOAD_MAX_AGE_HOURS:-72}

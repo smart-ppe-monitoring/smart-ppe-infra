@@ -73,6 +73,9 @@ http:
           - "Cache-Control"
           - "Pragma"
           - "Expires"
+        accessControlExposeHeaders:
+          - "Content-Disposition"
+          - "X-Request-Id"
         accessControlAllowOriginList:
           - "http://localhost:3000"
           - "http://127.0.0.1:3000"
@@ -115,6 +118,9 @@ http:
           - "Content-Type"
           - "Content-Disposition"
           - "X-Live-Max-Sessions"
+        accessControlExposeHeaders:
+          - "Content-Disposition"
+          - "X-Request-Id"
         accessControlAllowOriginList:
           - "http://localhost:3000"
           - "http://127.0.0.1:3000"
@@ -133,7 +139,7 @@ http:
     # ── 9. Upload Max Body Guard (chỉ áp dụng cho /upload, tách khỏi MJPEG stream) ─
     upload-max-body:
       buffering:
-        maxRequestBodyBytes: 262144000
+        maxRequestBodyBytes: 209715200
         memRequestBodyBytes: 2097152
 
   # ── Routers & Services (Định tuyến 6 Microservices PPE Monitoring) ─────────
@@ -253,7 +259,7 @@ http:
 
     # 7b. AI Studio API Alias (/studio/api/live|models -> ai-service /api/*)
     ai-studio:
-      rule: "PathPrefix(`/studio/api/live`) || PathPrefix(`/studio/api/models`)"
+      rule: "PathPrefix(`/studio/api/live`) || Path(`/studio/api/models`)"
       entryPoints:
         - web
       service: ai-service

@@ -67,6 +67,9 @@ http:
           - "Cache-Control"
           - "Pragma"
           - "Expires"
+        accessControlExposeHeaders:
+          - "Content-Disposition"
+          - "X-Request-Id"
         accessControlAllowOriginList:
           - "__FRONTEND_URL__"
           - "https://__API_DOMAIN__"
@@ -108,6 +111,9 @@ http:
           - "Content-Type"
           - "Content-Disposition"
           - "X-Live-Max-Sessions"
+        accessControlExposeHeaders:
+          - "Content-Disposition"
+          - "X-Request-Id"
         accessControlAllowOriginList:
           - "__FRONTEND_URL__"
           - "https://__API_DOMAIN__"
@@ -125,7 +131,7 @@ http:
     # ── 8. Upload Max Body Guard (chỉ áp dụng cho /upload, tách khỏi MJPEG stream) ─
     upload-max-body:
       buffering:
-        maxRequestBodyBytes: 262144000
+        maxRequestBodyBytes: 209715200
         memRequestBodyBytes: 2097152
 
   # ── Routers (HTTPS websecure + Let's Encrypt) ─────────────────────────────
@@ -261,7 +267,7 @@ http:
 
     # 7b. AI Studio API Alias (/studio/api/live|models -> ai-service /api/*)
     ai-studio:
-      rule: "Host(`__API_DOMAIN__`) && (PathPrefix(`/studio/api/live`) || PathPrefix(`/studio/api/models`))"
+      rule: "Host(`__API_DOMAIN__`) && (PathPrefix(`/studio/api/live`) || Path(`/studio/api/models`))"
       entryPoints:
         - websecure
       tls:
