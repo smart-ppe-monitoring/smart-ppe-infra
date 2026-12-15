@@ -44,6 +44,15 @@ http:
           ipStrategy:
             depth: 0
 
+    # ── 2c. Admin Ops Rate Limiting [M8] ──────────────────────────────────────
+    admin-ops-ratelimit:
+      rateLimit:
+        average: 30
+        burst: 60
+        sourceCriterion:
+          ipStrategy:
+            depth: 0
+
     # ── 3. Request ID Injection ────────────────────────────────────────────────
     request-id:
       headers:
@@ -86,6 +95,12 @@ http:
         accessControlExposeHeaders:
           - "Content-Disposition"
           - "X-Request-Id"
+          - "X-RateLimit-Limit"
+          - "X-RateLimit-Remaining"
+          - "X-RateLimit-Reset"
+          - "Retry-After"
+          - "Deprecation"
+          - "Sunset"
         accessControlAllowOriginList:
           - "http://localhost:3000"
           - "http://127.0.0.1:3000"
@@ -323,9 +338,23 @@ http:
         - request-id
         - inject-gateway-secret
 
+    # 8c. Identity Admin Ops Routes with dedicated gateway rate limiting (:9999)
+    identity-admin-ops:
+      rule: "PathPrefix(`/api/v1/system`) || PathPrefix(`/api/v1/audit-logs`) || PathPrefix(`/api/v1/maintenance`) || PathPrefix(`/api/v1/cron`) || PathPrefix(`/api/v1/integration`)"
+      entryPoints:
+        - web
+      service: app-api
+      priority: 100
+      middlewares:
+        - cors-headers
+        - security-headers
+        - admin-ops-ratelimit
+        - request-id
+        - inject-gateway-secret
+
     # 9. Identity & Core API Catch-All (:9999) - Auth, Users, RBAC, System, Docs, Health
     app-api:
-      rule: "(PathPrefix(`/api/v1`) && !PathRegexp(`^/api/v1/(?i:cameras/internal|incidents/internal|notifications/internal|users/internal|sites/internal|safety-rules/internal|ai-models/internal|statistics/internal|files/internal|integration/ai-vision)`)) || PathPrefix(`/.well-known`) || PathPrefix(`/api/docs`)"
+      rule: "(PathPrefix(`/api/v1`) && !PathRegexp(`^/api/v1/(?i:cameras/internal|incidents/internal|notifications/internal|users/internal|sites/internal|safety-rules/internal|ai-models/internal|statistics/internal|files/internal|integration/ai-vision)`)) || PathPrefix(`/.well-known`) || Path(`/security.txt`) || PathPrefix(`/api/docs`)"
       entryPoints:
         - web
       service: app-api

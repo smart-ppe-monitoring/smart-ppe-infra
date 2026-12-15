@@ -40,6 +40,16 @@ http:
             # __RATELIMIT_IP_STRATEGY__
             depth: 0
 
+    # ── 2c. Admin Ops Rate Limiting [M8] ──────────────────────────────────────
+    admin-ops-ratelimit:
+      rateLimit:
+        average: 30
+        burst: 60
+        sourceCriterion:
+          ipStrategy:
+            # __RATELIMIT_IP_STRATEGY__
+            depth: 0
+
     # ── 3. Request ID Injection ────────────────────────────────────────────────
     request-id:
       headers:
@@ -81,6 +91,12 @@ http:
         accessControlExposeHeaders:
           - "Content-Disposition"
           - "X-Request-Id"
+          - "X-RateLimit-Limit"
+          - "X-RateLimit-Remaining"
+          - "X-RateLimit-Reset"
+          - "Retry-After"
+          - "Deprecation"
+          - "Sunset"
         accessControlAllowOriginList:
           - "__FRONTEND_URL__"
           - "https://__API_DOMAIN__"
@@ -340,9 +356,25 @@ http:
         - request-id
         - inject-gateway-secret
 
+    # 8c. Identity Admin Ops Routes with dedicated gateway rate limiting (:9999)
+    identity-admin-ops:
+      rule: "Host(`__API_DOMAIN__`) && (PathPrefix(`/api/v1/system`) || PathPrefix(`/api/v1/audit-logs`) || PathPrefix(`/api/v1/maintenance`) || PathPrefix(`/api/v1/cron`) || PathPrefix(`/api/v1/integration`))"
+      entryPoints:
+        - websecure
+      tls:
+        certResolver: letsencrypt
+      service: app-api
+      priority: 100
+      middlewares:
+        - cors-headers
+        - security-headers
+        - admin-ops-ratelimit
+        - request-id
+        - inject-gateway-secret
+
     # 9. Identity & Core API Catch-All (:9999)
     app-api:
-      rule: "Host(`__API_DOMAIN__`) && ((PathPrefix(`/api/v1`) && !PathRegexp(`^/api/v1/(?i:cameras/internal|incidents/internal|notifications/internal|users/internal|sites/internal|safety-rules/internal|ai-models/internal|statistics/internal|files/internal|integration/ai-vision)`)) || PathPrefix(`/.well-known`))"
+      rule: "Host(`__API_DOMAIN__`) && ((PathPrefix(`/api/v1`) && !PathRegexp(`^/api/v1/(?i:cameras/internal|incidents/internal|notifications/internal|users/internal|sites/internal|safety-rules/internal|ai-models/internal|statistics/internal|files/internal|integration/ai-vision)`)) || PathPrefix(`/.well-known`) || Path(`/security.txt`))"
       entryPoints:
         - websecure
       tls:
