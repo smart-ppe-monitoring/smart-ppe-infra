@@ -164,6 +164,28 @@ services:
       retries: 5
       start_period: 10s
 
+  minio-init:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: ppe_minio_init
+    restart: "no"
+    depends_on:
+      ppe-minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    environment:
+      HOME: /tmp
+      MINIO_ROOT_USER: ${PPE_MINIO_ROOT_USER:?PPE_MINIO_ROOT_USER must be set}
+      MINIO_ROOT_PASSWORD: ${PPE_MINIO_ROOT_PASSWORD:?PPE_MINIO_ROOT_PASSWORD must be set}
+      BUCKET_NAME: ${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
+    command:
+      - |
+        mc alias set local http://ppe-minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" && \
+        mc mb --ignore-existing "local/$$BUCKET_NAME" && \
+        mc anonymous set none "local/$$BUCKET_NAME" && \
+        mc anonymous set none "local/$$BUCKET_NAME/camera-videos"
+    networks:
+      - ppe_infra_net
+
   traefik:
     image: traefik:v3.3
     container_name: app_gateway
@@ -255,6 +277,7 @@ services:
       - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
       - RESEND_API_KEY=${RESEND_API_KEY:-}
       - MAIL_WEBHOOK_URL=${MAIL_WEBHOOK_URL:-}
+      - MAIL_WEBHOOK_SECRET=${MAIL_WEBHOOK_SECRET:-}
       - MAIL_HOST=${MAIL_HOST:-smtp.gmail.com}
       - MAIL_PORT=${MAIL_PORT:-587}
       - MAIL_SECURE=${MAIL_SECURE:-false}
@@ -574,6 +597,7 @@ services:
       - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
       - JWT_PUBLIC_KEY=
       - JWT_TEMP_SECRET=${JWT_TEMP_SECRET:?JWT_TEMP_SECRET must be set}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:?ENCRYPTION_KEY must be set}
       - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
       - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set}
       - IDENTITY_SERVICE_URL=http://identity-service:9999
@@ -594,6 +618,7 @@ services:
       - NOTIFICATION_SERVICE_STANDALONE=true
       - RESEND_API_KEY=${RESEND_API_KEY:-}
       - MAIL_WEBHOOK_URL=${MAIL_WEBHOOK_URL:-}
+      - MAIL_WEBHOOK_SECRET=${MAIL_WEBHOOK_SECRET:-}
       - MAIL_HOST=${MAIL_HOST:-smtp.gmail.com}
       - MAIL_PORT=${MAIL_PORT:-587}
       - MAIL_SECURE=${MAIL_SECURE:-false}
@@ -605,13 +630,14 @@ services:
       - ZALO_BOT_WEBHOOK_SECRET=${ZALO_BOT_WEBHOOK_SECRET:-}
       - ZALO_BOT_POLLING_TIMEOUT_S=${ZALO_BOT_POLLING_TIMEOUT_S:-30}
       - ZALO_BOT_ACCOUNT_NAME=${ZALO_BOT_ACCOUNT_NAME:-}
+      - ZALO_BOT_URL=${ZALO_BOT_URL:-https://zalo.me/649037683810544842}
     depends_on:
       ppe-postgres:
         condition: service_healthy
       ppe-redis:
         condition: service_healthy
       identity-service:
-        condition: service_started
+        condition: service_healthy
     networks:
       - ppe_infra_net
     healthcheck:
