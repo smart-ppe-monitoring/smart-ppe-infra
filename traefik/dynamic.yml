@@ -162,7 +162,7 @@ http:
     # ── 9. Upload Max Body Guard (chỉ áp dụng cho /upload, tách khỏi MJPEG stream) ─
     upload-max-body:
       buffering:
-        maxRequestBodyBytes: 209715200
+        maxRequestBodyBytes: 220200960
         memRequestBodyBytes: 2097152
 
   # ── Routers & Services (Định tuyến 6 Microservices PPE Monitoring) ─────────
@@ -297,7 +297,7 @@ http:
 
     # 7c. AI Studio Upload Alias (/studio/api/upload -> ai-service /api/upload)
     ai-studio-upload:
-      rule: "PathPrefix(`/studio/api/upload`)"
+      rule: "Path(`/studio/api/upload`)"
       entryPoints:
         - web
       service: ai-service
@@ -340,7 +340,7 @@ http:
 
     # 8c. Identity Admin Ops Routes with dedicated gateway rate limiting (:9999)
     identity-admin-ops:
-      rule: "PathPrefix(`/api/v1/system`) || PathPrefix(`/api/v1/audit-logs`) || PathPrefix(`/api/v1/maintenance`) || PathPrefix(`/api/v1/cron`) || PathPrefix(`/api/v1/integration`)"
+      rule: "PathPrefix(`/api/v1/system`) || PathPrefix(`/api/v1/audit-logs`) || PathPrefix(`/api/v1/maintenance`) || PathPrefix(`/api/v1/cron`) || (PathPrefix(`/api/v1/integration`) && !PathRegexp(`^/api/v1/(?i:integration/ai-vision)`))"
       entryPoints:
         - web
       service: app-api

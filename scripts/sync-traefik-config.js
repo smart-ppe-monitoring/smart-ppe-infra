@@ -23,7 +23,10 @@ function loadDotEnv(envPath) {
   }
 }
 
-loadDotEnv(path.resolve(process.cwd(), ".env"));
+const infraDir = path.resolve(__dirname, "..");
+const isHybridMode = process.argv.includes("--hybrid");
+
+loadDotEnv(path.resolve(infraDir, ".env"));
 
 const secret = process.env.GATEWAY_INTERNAL_SECRET;
 if (!secret || secret.length < 32) {
@@ -36,8 +39,8 @@ if (!secret || secret.length < 32) {
   process.exit(1);
 }
 
-const templatePath = path.resolve(process.cwd(), "traefik/dynamic.yml");
-const generatedDir = path.resolve(process.cwd(), "traefik/generated");
+const templatePath = path.resolve(infraDir, "traefik/dynamic.yml");
+const generatedDir = path.resolve(infraDir, "traefik/generated");
 const outputPath = path.resolve(generatedDir, "dynamic.yml");
 
 if (!fs.existsSync(templatePath)) {
@@ -70,8 +73,24 @@ content = content.replace(
   `customResponseHeaders:\n          X-Gateway: "Traefik-v3"`,
 );
 
+if (isHybridMode) {
+  const hybridHostMap = [
+    ["http://identity-service:9999", "http://host.docker.internal:9999"],
+    ["http://site-service:8891", "http://host.docker.internal:8891"],
+    ["http://camera-service:8892", "http://host.docker.internal:8892"],
+    ["http://incident-service:8893", "http://host.docker.internal:8893"],
+    ["http://media-service:8890", "http://host.docker.internal:8890"],
+    ["http://reporting-service:8894", "http://host.docker.internal:8894"],
+    ["http://notification-service:8889", "http://host.docker.internal:8889"],
+    ["http://ai-service:8000", "http://host.docker.internal:8000"],
+  ];
+  for (const [dockerUrl, hostUrl] of hybridHostMap) {
+    content = content.replaceAll(dockerUrl, hostUrl);
+  }
+}
+
 fs.mkdirSync(generatedDir, { recursive: true });
-fs.writeFileSync(outputPath, content, "utf8");
+fs.writeFileSync(outputPath, content, { encoding: "utf8", mode: 0o600 });
 console.log(
-  `[Traefik Config Sync] Successfully rendered traefik/generated/dynamic.yml (secret length: ${secret.length})`,
+  `[Traefik Config Sync] Successfully rendered traefik/generated/dynamic.yml (${isHybridMode ? "hybrid" : "docker"} mode, secret length: ${secret.length})`,
 );

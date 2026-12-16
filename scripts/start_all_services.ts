@@ -61,7 +61,7 @@ function checkPort(port: number): Promise<boolean> {
 
 async function ensureInfra(): Promise<void> {
   try {
-    execSync("node scripts/sync-traefik-config.js", {
+    execSync("node scripts/sync-traefik-config.js --hybrid", {
       cwd: infraDir,
       stdio: "inherit",
     });

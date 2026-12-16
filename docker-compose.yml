@@ -24,6 +24,8 @@ volumes:
     driver: local
   ppe_traefik_certs:
     driver: local
+  ppe_ai_data:
+    driver: local
   ppe_ai_uploads:
     driver: local
 
@@ -49,7 +51,6 @@ services:
       - ppe_pgdata:/var/lib/postgresql/data
       - ./scripts/init-multiple-dbs.sql:/docker-entrypoint-initdb.d/01-init-multiple-dbs.sql:ro
       - ./scripts/init-uuidv7.sql:/docker-entrypoint-initdb.d/02-init-uuidv7.sql:ro
-      - ./scripts/fix_defaults.sql:/docker-entrypoint-initdb.d/03-fix-defaults.sql:ro
     networks:
       - ppe_infra_net
     healthcheck:
@@ -352,7 +353,7 @@ services:
       ppe-redis:
         condition: service_healthy
       identity-service:
-        condition: service_started
+        condition: service_healthy
     networks:
       - ppe_infra_net
     healthcheck:
@@ -399,7 +400,7 @@ services:
       ppe-redis:
         condition: service_healthy
       identity-service:
-        condition: service_started
+        condition: service_healthy
     networks:
       - ppe_infra_net
     healthcheck:
@@ -457,7 +458,7 @@ services:
       ppe-kafka-init:
         condition: service_completed_successfully
       identity-service:
-        condition: service_started
+        condition: service_healthy
     networks:
       - ppe_infra_net
     healthcheck:
@@ -493,6 +494,7 @@ services:
       - REDIS_HOST=ppe-redis
       - REDIS_PORT=6379
       - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-}
       - S3_ENDPOINT=http://ppe-minio:9000
       - S3_PORT=9000
       - S3_USE_SSL=false
@@ -513,7 +515,7 @@ services:
       ppe-redis:
         condition: service_healthy
       identity-service:
-        condition: service_started
+        condition: service_healthy
     networks:
       - ppe_infra_net
     healthcheck:
@@ -645,6 +647,7 @@ services:
       - "127.0.0.1:8000:8000"
     volumes:
       - ../smart-ppe-identity-service/keys/public.key.pem:/app/keys/public.key.pem:ro
+      - ppe_ai_data:/data
       - ppe_ai_uploads:/app/test-ui/uploads
     env_file:
       - path: .env
@@ -674,6 +677,11 @@ services:
       - MODEL_PATH=${MODEL_PATH:-models/yolo11s_joint_phase3.pt}
       - AI_AUTO_SYNC_ENABLED=${AI_AUTO_SYNC_ENABLED:-true}
       - AI_CAMERA_SYNC_INTERVAL_S=${AI_CAMERA_SYNC_INTERVAL_S:-15}
+      - AI_MODEL_POLL_INTERVAL_S=${AI_MODEL_POLL_INTERVAL_S:-60}
+      - REDIS_ENABLED=true
+      - REDIS_HOST=ppe-redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - LIVE_MAX_SESSIONS=${LIVE_MAX_SESSIONS:-16}
       - AI_ALLOWED_HOSTS=${AI_ALLOWED_HOSTS:-localhost,127.0.0.1,ai-service}
       - LIVE_ALLOWED_RTSP_HOSTS=${LIVE_ALLOWED_RTSP_HOSTS:-}
@@ -688,7 +696,7 @@ services:
       - AI_TELEMETRY_PUSH_INTERVAL_S=${AI_TELEMETRY_PUSH_INTERVAL_S:-30}
     depends_on:
       identity-service:
-        condition: service_started
+        condition: service_healthy
       camera-service:
         condition: service_started
       site-service:
@@ -702,6 +710,8 @@ services:
       ppe-kafka-init:
         condition: service_completed_successfully
       ppe-minio:
+        condition: service_healthy
+      ppe-redis:
         condition: service_healthy
     networks:
       - ppe_infra_net

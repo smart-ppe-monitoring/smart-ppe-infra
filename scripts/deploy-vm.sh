@@ -127,7 +127,7 @@ fi
 if [[ ! -f "${ENV_FILE}" ]]; then
   [[ -f "${ENV_EXAMPLE}" ]] || die "Missing ${ENV_EXAMPLE}"
   log "Creating ${ENV_FILE} with generated secrets..."
-  python3 - "${ENV_EXAMPLE}" "${ENV_FILE}" <<'PYEOF'
+  (umask 077 && python3 - "${ENV_EXAMPLE}" "${ENV_FILE}" <<'PYEOF'
 import secrets
 import sys
 
@@ -146,6 +146,7 @@ with open(src_path, "r", encoding="utf-8") as f:
 with open(dst_path, "w", encoding="utf-8", newline="\n") as f:
     f.writelines(out_lines)
 PYEOF
+  )
   chmod 600 "${ENV_FILE}"
   log "Generated ${ENV_FILE}. Please set LETSENCRYPT_EMAIL in ${ENV_FILE} and re-run!"
   exit 0
@@ -204,7 +205,7 @@ log "Distributed public.key.pem to all 6 satellite services."
 GEN_DIR="${INFRA_DIR}/traefik/generated"
 mkdir -p "${GEN_DIR}"
 
-python3 - "${INFRA_DIR}/traefik/traefik.prod.yml.tmpl" "${GEN_DIR}/traefik.prod.yml" \
+(umask 077 && python3 - "${INFRA_DIR}/traefik/traefik.prod.yml.tmpl" "${GEN_DIR}/traefik.prod.yml" \
   "${INFRA_DIR}/traefik/dynamic.prod.yml.tmpl" "${GEN_DIR}/dynamic.prod.yml" <<'PYEOF'
 import ipaddress
 import os
@@ -251,6 +252,7 @@ for src, dst in ((t_src, t_dst), (d_src, d_dst)):
     with open(dst, "w", encoding="utf-8", newline="\n") as f:
         f.write(content)
 PYEOF
+)
 
 chmod 600 "${GEN_DIR}/dynamic.prod.yml"
 chmod 644 "${GEN_DIR}/traefik.prod.yml"
@@ -303,8 +305,8 @@ log "Ensuring MinIO bucket '${BUCKET_NAME}' and strict private policy on '${BUCK
 MINIO_READY=false
 for _ in $(seq 1 15); do
   if dc exec -T ppe-minio mc alias set local http://127.0.0.1:9000 "${PPE_MINIO_ROOT_USER}" "${PPE_MINIO_ROOT_PASSWORD}" >/dev/null 2>&1; then
-    dc exec -T ppe-minio mc mb --ignore-existing "local/${BUCKET_NAME}" >/dev/null 2>&1 || true
-    dc exec -T ppe-minio mc anonymous set none "local/${BUCKET_NAME}" >/dev/null 2>&1 || true
+    dc exec -T ppe-minio mc mb --ignore-existing "local/${BUCKET_NAME}" >/dev/null 2>&1 || die "Failed to ensure MinIO bucket local/${BUCKET_NAME}"
+    dc exec -T ppe-minio mc anonymous set none "local/${BUCKET_NAME}" >/dev/null 2>&1 || die "Failed to set private policy on local/${BUCKET_NAME}"
     dc exec -T ppe-minio mc anonymous set none "local/${BUCKET_NAME}/camera-videos" >/dev/null 2>&1 || die "Failed to set private policy on local/${BUCKET_NAME}/camera-videos"
     MINIO_READY=true
     break
@@ -313,11 +315,10 @@ for _ in $(seq 1 15); do
 done
 [[ "${MINIO_READY}" == "true" ]] || die "MinIO did not become ready in time to configure '${BUCKET_NAME}'."
 
-# ── 9. Build and start all microservices + AI service + Traefik ──────────────
-log "Building and starting all containers..."
-dc up -d --build --remove-orphans
+# ── 9. Build microservice images & run pre-start Prisma migrations ───────────
+log "Building all application container images..."
+dc build identity-service site-service camera-service incident-service media-service reporting-service notification-service ai-service
 
-# ── 10. Run Prisma migrations across all 7 Node microservices ────────────────
 log "Running Prisma migrations on all 7 microservice databases..."
 NODE_SERVICES=(
   "identity-service"
@@ -330,8 +331,12 @@ NODE_SERVICES=(
 )
 for svc in "${NODE_SERVICES[@]}"; do
   log "Migrating ${svc}..."
-  dc exec -T "${svc}" ./node_modules/.bin/prisma migrate deploy
+  dc run --rm -T --no-deps "${svc}" ./node_modules/.bin/prisma migrate deploy
 done
+
+log "Starting all microservices, AI service & Traefik gateway..."
+dc up -d --remove-orphans
+dc restart traefik
 
 log "Seeding reporting-service default templates and AI model metadata..."
 dc exec -T reporting-service ./node_modules/.bin/tsx prisma/seed.ts
@@ -351,7 +356,7 @@ cat <<EOF
 ================================================================================
  API Gateway (HTTPS): https://${API_DOMAIN}
  AI Live Stream:      https://${API_DOMAIN}/api/live/...
- AI Models & Health:  https://${API_DOMAIN}/api/models | /health
+ AI Models & Upload:  https://${API_DOMAIN}/api/models | /api/upload
  Frontend (CORS):     ${FRONTEND_URL}
 
  NEXT STEPS:

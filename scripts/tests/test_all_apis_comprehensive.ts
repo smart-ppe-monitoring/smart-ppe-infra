@@ -20,11 +20,21 @@ function request(
   token?: string,
 ): Promise<{ statusCode: number; headers: http.IncomingHttpHeaders; body: string }> {
   return new Promise((resolve, reject) => {
+    const gatewayBase = process.env.GATEWAY_URL || (process.env.USE_DIRECT_PORTS === "true" ? "" : "http://localhost");
+    const targetUrl = gatewayBase ? new URL(path, gatewayBase) : null;
+    const isDirect = !targetUrl;
     const dataString = postData ? JSON.stringify(postData) : undefined;
     const headers: http.OutgoingHttpHeaders = {
       Accept: "application/json",
-      "x-gateway-secret": process.env.GATEWAY_INTERNAL_SECRET || "ppe_gateway_internal_secret_change_in_production_32char",
     };
+
+    if (isDirect) {
+      const secret = process.env.GATEWAY_INTERNAL_SECRET?.trim();
+      if (!secret) {
+        return reject(new Error("GATEWAY_INTERNAL_SECRET env var is required when USE_DIRECT_PORTS=true"));
+      }
+      headers["x-gateway-secret"] = secret;
+    }
 
     if (dataString) {
       headers["Content-Type"] = "application/json";
@@ -37,8 +47,8 @@ function request(
 
     const req = http.request(
       {
-        hostname: "localhost",
-        port,
+        hostname: targetUrl ? targetUrl.hostname : "localhost",
+        port: targetUrl ? (targetUrl.port ? Number(targetUrl.port) : 80) : port,
         path,
         method,
         headers,

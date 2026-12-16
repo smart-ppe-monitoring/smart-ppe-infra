@@ -47,7 +47,6 @@ services:
       - ppe_pgdata:/var/lib/postgresql/data
       - ./scripts/init-multiple-dbs.sql:/docker-entrypoint-initdb.d/01-init-multiple-dbs.sql:ro
       - ./scripts/init-uuidv7.sql:/docker-entrypoint-initdb.d/02-init-uuidv7.sql:ro
-      - ./scripts/fix_defaults.sql:/docker-entrypoint-initdb.d/03-fix-defaults.sql:ro
     networks:
       - ppe_infra_net
     healthcheck:
@@ -341,7 +340,7 @@ services:
       ppe-redis:
         condition: service_healthy
       identity-service:
-        condition: service_started
+        condition: service_healthy
     networks:
       - ppe_infra_net
     healthcheck:
@@ -388,7 +387,7 @@ services:
       ppe-redis:
         condition: service_healthy
       identity-service:
-        condition: service_started
+        condition: service_healthy
     networks:
       - ppe_infra_net
     healthcheck:
@@ -449,7 +448,7 @@ services:
       ppe-kafka-init:
         condition: service_completed_successfully
       identity-service:
-        condition: service_started
+        condition: service_healthy
     networks:
       - ppe_infra_net
     healthcheck:
@@ -481,6 +480,7 @@ services:
       - AUTH_JWKS_URL=http://identity-service:9999/.well-known/jwks.json
       - JWT_PUBLIC_KEY=
       - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set}
       - S3_ENDPOINT=http://ppe-minio:9000
       - S3_PORT=9000
       - S3_USE_SSL=false
@@ -512,7 +512,7 @@ services:
       ppe-redis:
         condition: service_healthy
       identity-service:
-        condition: service_started
+        condition: service_healthy
     networks:
       - ppe_infra_net
     healthcheck:
@@ -555,9 +555,8 @@ services:
       - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
       - RATE_LIMIT_WINDOW_MS=${RATE_LIMIT_WINDOW_MS:-900000}
       - RATE_LIMIT_MAX_REQUESTS=${RATE_LIMIT_MAX_REQUESTS:-3000}
-      - ENCRYPTION_KEY=${ENCRYPTION_KEY:?ENCRYPTION_KEY must be set}
       - AI_SERVICE_SYNC_ENABLED=${AI_SERVICE_SYNC_ENABLED:-true}
-      - AI_SERVICE_SYNC_TIMEOUT_MS=${AI_SERVICE_SYNC_TIMEOUT_MS:-3000}
+      - AI_SERVICE_SYNC_TIMEOUT_MS=${AI_SERVICE_SYNC_TIMEOUT_MS:-10000}
     depends_on:
       ppe-postgres:
         condition: service_healthy
@@ -678,6 +677,10 @@ services:
       - JWT_PUBLIC_KEY_PATH=/app/keys/public.key.pem
       - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set}
       - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
+      - REDIS_ENABLED=true
+      - REDIS_HOST=ppe-redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
       - KAFKA_ENABLED=${AI_KAFKA_ENABLED:-true}
       - KAFKA_BROKER=ppe-kafka:29092
       - MINIO_ENDPOINT=ppe-minio:9000
@@ -705,7 +708,7 @@ services:
       - LIVE_UPLOAD_MAX_AGE_HOURS=${LIVE_UPLOAD_MAX_AGE_HOURS:-72}
     depends_on:
       identity-service:
-        condition: service_started
+        condition: service_healthy
       camera-service:
         condition: service_started
       site-service:
@@ -719,6 +722,8 @@ services:
       ppe-kafka-init:
         condition: service_completed_successfully
       ppe-minio:
+        condition: service_healthy
+      ppe-redis:
         condition: service_healthy
     networks:
       - ppe_infra_net
