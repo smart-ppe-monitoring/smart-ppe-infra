@@ -110,3 +110,19 @@ Sau khi deploy Vercel xong, nếu URL thật của Vercel khác `https://fe-ppe.
   1. Trỏ DNS `A` record của subdomain (VD `api.yourdomain.com`) về Static Public IP của Azure VM.
   2. Cập nhật `API_DOMAIN`, `FRONTEND_URL`, `APP_URL`, `ALLOWED_ORIGINS`, `GOOGLE_OAUTH_ALLOWED_REDIRECT_URIS`, `PPE_MINIO_PUBLIC_ENDPOINT` trong `.env.prod`.
   3. Chạy `bash scripts/deploy-vm.sh --skip-pull` — Traefik sẽ tự xin SSL mới cho domain mới.
+
+---
+
+## 6. CI/CD tự động qua GitHub Actions
+
+- **Nhánh kích hoạt Production**:
+  - **10 repositories Backend / AI / Contracts / Infra** (`smart-ppe-*`): push vào nhánh `develop` tự động chạy CI (typecheck, build, unit/regression tests), nếu đạt sẽ deploy riêng đúng service vừa thay đổi lên Azure VM qua SSH bằng `scripts/deploy-service.sh` (khóa `flock` chống đụng độ khi push nhiều repo cùng lúc).
+  - **Frontend (`fe-ppe`)**: CI chạy trên cả `main` và `develop`; Vercel tự động deploy Production khi push/merge vào nhánh `main`.
+- **Cấu hình GitHub Organization Secrets (chỉ 1 lần cho cả tổ chức `smart-ppe-monitoring`)**:
+  Vào **GitHub Organization Settings → Secrets and variables → Actions** (`https://github.com/organizations/smart-ppe-monitoring/settings/secrets/actions`), chọn repository access **All repositories** và thêm:
+  - `AZURE_VM_HOST`: `smart-ppe-api.eastasia.cloudapp.azure.com`
+  - `AZURE_VM_USER`: `azureuser`
+  - `AZURE_VM_SSH_KEY`: nội dung tệp private key SSH (`*.pem`) dùng đăng nhập VM
+  - `AZURE_VM_SSH_KNOWN_HOSTS` *(tùy chọn khuyến nghị)*: cặp khóa host công khai (`ssh-ed25519` / `ssh-rsa`) để ghim khóa máy chủ khi kết nối SSH
+- **Deploy thủ công 1-click trên GitHub**:
+  Vào `smart-ppe-infra` → tab **Actions** → workflow **CI/CD** → **Run workflow**, chọn `target` (`infra`, `all`, hoặc tên 1 microservice bất kỳ).

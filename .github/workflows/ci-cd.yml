@@ -1,0 +1,157 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Deploy target on Azure VM"
+        required: true
+        default: infra
+        type: choice
+        options:
+          - infra
+          - all
+          - identity-service
+          - site-service
+          - camera-service
+          - incident-service
+          - media-service
+          - reporting-service
+          - notification-service
+          - ai-service
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cd-infra-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: Validate Scripts, Compose & Traefik YAML
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate deploy shell scripts syntax
+        run: |
+          bash -n scripts/deploy-vm.sh
+          bash -n scripts/deploy-service.sh
+      - name: Render dev Traefik config with CI placeholder
+        env:
+          GATEWAY_INTERNAL_SECRET: "ci_placeholder_gateway_secret_value_0123456789"
+        run: node scripts/sync-traefik-config.js
+      - name: Validate Docker Compose configs
+        run: |
+          docker compose --env-file .env.example -f docker-compose.yml config -q
+          docker compose --env-file .env.example -f docker-compose.infra.yml config -q
+          docker compose --env-file .env.prod.example -f docker-compose.prod.yml config -q
+      - name: Validate Traefik YAML files and production templates
+        run: |
+          python3 - <<'PYEOF'
+          import pathlib
+          import sys
+          import yaml
+
+          for rel in (
+              "traefik/traefik.yml",
+              "traefik/traefik.dev.yml",
+              "traefik/dynamic.yml",
+              "traefik/generated/dynamic.yml",
+          ):
+              with open(rel, "r", encoding="utf-8") as f:
+                  yaml.safe_load(f)
+
+          for tmpl in (
+              "traefik/traefik.prod.yml.tmpl",
+              "traefik/dynamic.prod.yml.tmpl",
+          ):
+              text = pathlib.Path(tmpl).read_text(encoding="utf-8")
+              rendered = (
+                  text.replace("__LETSENCRYPT_EMAIL__", "ci@example.com")
+                  .replace("__API_DOMAIN__", "api.example.com")
+                  .replace("__FRONTEND_URL__", "https://app.example.com")
+                  .replace("__GATEWAY_INTERNAL_SECRET__", "ci_placeholder_gateway_secret_value_0123456789")
+                  .replace("        # __TRUSTED_PROXY_IPS_YAML__", "")
+                  .replace("            # __RATELIMIT_IP_STRATEGY__\n", "")
+              )
+              yaml.safe_load(rendered)
+
+          print("All Traefik YAML configs and templates parsed cleanly.")
+          PYEOF
+
+  deploy:
+    name: Deploy Infra / Target to Azure VM
+    needs: ci
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/develop') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    concurrency:
+      group: deploy-prod-infra
+      cancel-in-progress: false
+    steps:
+      - name: Validate Organization Secrets
+        env:
+          AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+          AZURE_VM_USER: ${{ secrets.AZURE_VM_USER }}
+          AZURE_VM_SSH_KEY: ${{ secrets.AZURE_VM_SSH_KEY }}
+        run: |
+          missing=0
+          for var in AZURE_VM_HOST AZURE_VM_USER AZURE_VM_SSH_KEY; do
+            if [ -z "${!var:-}" ]; then
+              echo "::error::Missing Organization Secret '${var}' in smart-ppe-monitoring."
+              missing=1
+            fi
+          done
+          if [ "${missing}" -ne 0 ]; then exit 1; fi
+
+      - name: Deploy via SSH
+        env:
+          AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+          AZURE_VM_USER: ${{ secrets.AZURE_VM_USER }}
+          AZURE_VM_SSH_KEY: ${{ secrets.AZURE_VM_SSH_KEY }}
+          AZURE_VM_SSH_KNOWN_HOSTS: ${{ secrets.AZURE_VM_SSH_KNOWN_HOSTS }}
+          DEPLOY_TARGET: ${{ inputs.target || 'infra' }}
+        run: |
+          set -euo pipefail
+          case "${DEPLOY_TARGET}" in
+            infra|all|identity-service|site-service|camera-service|incident-service|media-service|reporting-service|notification-service|ai-service)
+              ;;
+            *)
+              echo "::error::Invalid target '${DEPLOY_TARGET}'"
+              exit 1
+              ;;
+          esac
+          trap 'rm -f ~/.ssh/deploy_key' EXIT
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${AZURE_VM_SSH_KEY}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "${AZURE_VM_SSH_KNOWN_HOSTS:-}" ]; then
+            printf '%s\n' "${AZURE_VM_SSH_KNOWN_HOSTS}" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -T 10 -t ed25519,rsa "${AZURE_VM_HOST}" > ~/.ssh/known_hosts
+          fi
+          chmod 644 ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 \
+            -o ServerAliveInterval=30 \
+            -o ServerAliveCountMax=60 \
+            "${AZURE_VM_USER}@${AZURE_VM_HOST}" \
+            "git -C ~/smart-ppe/smart-ppe-infra fetch origin develop && git -C ~/smart-ppe/smart-ppe-infra checkout develop && git -C ~/smart-ppe/smart-ppe-infra pull --ff-only origin develop && bash ~/smart-ppe/smart-ppe-infra/scripts/deploy-service.sh '${DEPLOY_TARGET}'"
+
+      - name: Clean up SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
