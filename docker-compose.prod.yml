@@ -132,6 +132,9 @@ services:
           ppe.incident.commented \
           ppe.site.deleted \
           ppe.zone.deleted \
+          ppe.catalog.updated \
+          ppe.rules.updated \
+          ppe.ai_model.deployed \
           ppe.dead-letter-queue; do
           kafka-topics --bootstrap-server ppe-kafka:29092 \
             --create --if-not-exists \
@@ -692,6 +695,8 @@ services:
       - AI_AUTO_SYNC_ENABLED=${AI_AUTO_SYNC_ENABLED:-true}
       - AI_CAMERA_SYNC_INTERVAL_S=${AI_CAMERA_SYNC_INTERVAL_S:-15}
       - AI_MODEL_POLL_INTERVAL_S=${AI_MODEL_POLL_INTERVAL_S:-60}
+      - AI_HOT_RELOAD_REDIS_ENABLED=${AI_HOT_RELOAD_REDIS_ENABLED:-true}
+      - AI_HOT_RELOAD_KAFKA_ENABLED=${AI_HOT_RELOAD_KAFKA_ENABLED:-false}
       - AI_TELEMETRY_ENABLED=${AI_TELEMETRY_ENABLED:-true}
       - AI_TELEMETRY_PUSH_INTERVAL_S=${AI_TELEMETRY_PUSH_INTERVAL_S:-30}
       - YOLO_MODEL_PATH=${YOLO_MODEL_PATH:-models/yolo11s_joint_phase3.pt}
