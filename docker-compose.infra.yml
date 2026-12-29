@@ -194,7 +194,7 @@ services:
       retries: 5
       start_period: 10s
 
-  # ── 5b. MinIO Bucket & Private Camera-Videos Policy Init (one-shot) ────────
+  # ── 5b. MinIO Buckets, Privacy, Versioning & ILM Init (one-shot) ───────────
   minio-init:
     image: cgr.dev/chainguard/minio:latest
     container_name: ppe_minio_init
@@ -202,18 +202,19 @@ services:
     depends_on:
       ppe-minio:
         condition: service_healthy
-    entrypoint: ["/bin/sh", "-c"]
+    entrypoint: ["/bin/sh", "/scripts/init-minio-buckets.sh"]
+    volumes:
+      - ./scripts/init-minio-buckets.sh:/scripts/init-minio-buckets.sh:ro
     environment:
       HOME: /tmp
+      MINIO_ENDPOINT: http://ppe-minio:9000
       MINIO_ROOT_USER: ${PPE_MINIO_ROOT_USER:-minio_admin}
       MINIO_ROOT_PASSWORD: ${PPE_MINIO_ROOT_PASSWORD:-minio_admin_secret}
-      BUCKET_NAME: ${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
-    command:
-      - |
-        mc alias set local http://ppe-minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" && \
-        mc mb --ignore-existing "local/$$BUCKET_NAME" && \
-        mc anonymous set none "local/$$BUCKET_NAME" && \
-        mc anonymous set none "local/$$BUCKET_NAME/camera-videos"
+      PPE_MINIO_BUCKET_EVIDENCES: ${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
+      PPE_MINIO_BUCKET_MODELS: ${PPE_MINIO_BUCKET_MODELS:-ppe-models}
+      PPE_MINIO_BUCKET_DATASETS: ${PPE_MINIO_BUCKET_DATASETS:-ppe-datasets}
+      PPE_EVIDENCE_RETENTION_DAYS: ${PPE_EVIDENCE_RETENTION_DAYS:-90}
+      PPE_DATASET_EXPORT_RETENTION_DAYS: ${PPE_DATASET_EXPORT_RETENTION_DAYS:-180}
     networks:
       - ppe_infra_net
 

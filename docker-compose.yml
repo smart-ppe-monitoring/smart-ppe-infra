@@ -200,7 +200,7 @@ services:
       retries: 5
       start_period: 10s
 
-  # ── 5b. MinIO Bucket & Private Camera-Videos Policy Init (one-shot) ────────
+  # ── 5b. MinIO Buckets, Privacy, Versioning & ILM Init (one-shot) ───────────
   minio-init:
     image: cgr.dev/chainguard/minio:latest
     container_name: ppe_minio_init
@@ -208,18 +208,19 @@ services:
     depends_on:
       ppe-minio:
         condition: service_healthy
-    entrypoint: ["/bin/sh", "-c"]
+    entrypoint: ["/bin/sh", "/scripts/init-minio-buckets.sh"]
+    volumes:
+      - ./scripts/init-minio-buckets.sh:/scripts/init-minio-buckets.sh:ro
     environment:
       HOME: /tmp
+      MINIO_ENDPOINT: http://ppe-minio:9000
       MINIO_ROOT_USER: ${PPE_MINIO_ROOT_USER:-minio_admin}
       MINIO_ROOT_PASSWORD: ${PPE_MINIO_ROOT_PASSWORD:-minio_admin_secret}
-      BUCKET_NAME: ${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
-    command:
-      - |
-        mc alias set local http://ppe-minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" && \
-        mc mb --ignore-existing "local/$$BUCKET_NAME" && \
-        mc anonymous set none "local/$$BUCKET_NAME" && \
-        mc anonymous set none "local/$$BUCKET_NAME/camera-videos"
+      PPE_MINIO_BUCKET_EVIDENCES: ${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
+      PPE_MINIO_BUCKET_MODELS: ${PPE_MINIO_BUCKET_MODELS:-ppe-models}
+      PPE_MINIO_BUCKET_DATASETS: ${PPE_MINIO_BUCKET_DATASETS:-ppe-datasets}
+      PPE_EVIDENCE_RETENTION_DAYS: ${PPE_EVIDENCE_RETENTION_DAYS:-90}
+      PPE_DATASET_EXPORT_RETENTION_DAYS: ${PPE_DATASET_EXPORT_RETENTION_DAYS:-180}
     networks:
       - ppe_infra_net
 
@@ -508,6 +509,13 @@ services:
       - PPE_MINIO_ENDPOINT=http://ppe-minio:9000
       - PPE_MINIO_PUBLIC_ENDPOINT=${PPE_MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}
       - PPE_MINIO_BUCKET_EVIDENCES=${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
+      - PPE_MINIO_BUCKET_MODELS=${PPE_MINIO_BUCKET_MODELS:-ppe-models}
+      - PPE_MINIO_BUCKET_DATASETS=${PPE_MINIO_BUCKET_DATASETS:-ppe-datasets}
+      - PPE_EVIDENCE_RETENTION_DAYS=${PPE_EVIDENCE_RETENTION_DAYS:-90}
+      - PPE_DATASET_EXPORT_RETENTION_DAYS=${PPE_DATASET_EXPORT_RETENTION_DAYS:-180}
+      - MEDIA_MODEL_MAX_UPLOAD_MB=${MEDIA_MODEL_MAX_UPLOAD_MB:-500}
+      - MEDIA_DATASET_MAX_UPLOAD_MB=${MEDIA_DATASET_MAX_UPLOAD_MB:-500}
+      - REPORTING_SERVICE_URL=http://reporting-service:8894
       - GATEWAY_INTERNAL_SECRET=${GATEWAY_INTERNAL_SECRET:?GATEWAY_INTERNAL_SECRET must be set}
       - MEDIA_SERVICE_URL=http://media-service:8890
       - CAMERA_PING_ALLOWED_CIDRS=${CAMERA_PING_ALLOWED_CIDRS:-}
@@ -675,6 +683,13 @@ services:
       - MINIO_SECRET_KEY=${PPE_MINIO_ROOT_PASSWORD:-minio_admin_secret}
       - MINIO_SECURE=false
       - MINIO_BUCKET=${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}
+      - PPE_MINIO_BUCKET_MODELS=${PPE_MINIO_BUCKET_MODELS:-ppe-models}
+      - PPE_MINIO_BUCKET_DATASETS=${PPE_MINIO_BUCKET_DATASETS:-ppe-datasets}
+      - AI_SHARDING_MODE=${AI_SHARDING_MODE:-auto}
+      - AI_WORKER_ID=${AI_WORKER_ID:-}
+      - AI_WORKER_TOTAL=${AI_WORKER_TOTAL:-1}
+      - AI_MODEL_CACHE_MAX_MODELS=${AI_MODEL_CACHE_MAX_MODELS:-8}
+      - AI_INFER_QUEUE_MAX_SIZE=${AI_INFER_QUEUE_MAX_SIZE:-64}
       - LIVE_DISPATCH_ENABLED=${LIVE_DISPATCH_ENABLED:-true}
       - YOLO_MODEL_PATH=${YOLO_MODEL_PATH:-models/yolo11s_joint_phase3.pt}
       - MODEL_PATH=${MODEL_PATH:-models/yolo11s_joint_phase3.pt}

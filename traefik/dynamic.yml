@@ -311,9 +311,9 @@ http:
         - upload-max-body
         - strip-studio-prefix
 
-    # 8. MinIO Presigned Evidence Path-Style Proxy & Health (:9000)
+    # 8. MinIO Presigned Bucket Path-Style Proxy & Health (:9000)
     minio-evidences:
-      rule: "PathPrefix(`/ppe-evidences`) || PathPrefix(`/smart-ppe-evidence`) || Path(`/minio/health/live`)"
+      rule: "PathPrefix(`/ppe-evidences`) || PathPrefix(`/ppe-models`) || PathPrefix(`/ppe-datasets`) || PathPrefix(`/smart-ppe-evidence`) || Path(`/minio/health/live`)"
       entryPoints:
         - web
       service: ppe-minio

@@ -300,20 +300,30 @@ SQL
 log "Ensuring uuid_generate_v7() function and ownership on all 7 databases..."
 dc exec -T ppe-postgres psql -v ON_ERROR_STOP=1 -U "${PPE_POSTGRES_USER:-postgres}" < "${SCRIPT_DIR}/init-uuidv7.sql" >/dev/null
 
-BUCKET_NAME="${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}"
-log "Ensuring MinIO bucket '${BUCKET_NAME}' and strict private policy on '${BUCKET_NAME}/camera-videos'..."
+BUCKET_EVIDENCES="${PPE_MINIO_BUCKET_EVIDENCES:-ppe-evidences}"
+BUCKET_MODELS="${PPE_MINIO_BUCKET_MODELS:-ppe-models}"
+BUCKET_DATASETS="${PPE_MINIO_BUCKET_DATASETS:-ppe-datasets}"
+log "Ensuring private MinIO buckets ('${BUCKET_EVIDENCES}', '${BUCKET_MODELS}', '${BUCKET_DATASETS}') and ILM policies..."
 MINIO_READY=false
 for _ in $(seq 1 15); do
   if dc exec -T ppe-minio mc alias set local http://127.0.0.1:9000 "${PPE_MINIO_ROOT_USER}" "${PPE_MINIO_ROOT_PASSWORD}" >/dev/null 2>&1; then
-    dc exec -T ppe-minio mc mb --ignore-existing "local/${BUCKET_NAME}" >/dev/null 2>&1 || die "Failed to ensure MinIO bucket local/${BUCKET_NAME}"
-    dc exec -T ppe-minio mc anonymous set none "local/${BUCKET_NAME}" >/dev/null 2>&1 || die "Failed to set private policy on local/${BUCKET_NAME}"
-    dc exec -T ppe-minio mc anonymous set none "local/${BUCKET_NAME}/camera-videos" >/dev/null 2>&1 || die "Failed to set private policy on local/${BUCKET_NAME}/camera-videos"
+    dc exec -T \
+      -e HOME=/tmp \
+      -e MINIO_ENDPOINT=http://127.0.0.1:9000 \
+      -e MINIO_ROOT_USER="${PPE_MINIO_ROOT_USER}" \
+      -e MINIO_ROOT_PASSWORD="${PPE_MINIO_ROOT_PASSWORD}" \
+      -e PPE_MINIO_BUCKET_EVIDENCES="${BUCKET_EVIDENCES}" \
+      -e PPE_MINIO_BUCKET_MODELS="${BUCKET_MODELS}" \
+      -e PPE_MINIO_BUCKET_DATASETS="${BUCKET_DATASETS}" \
+      -e PPE_EVIDENCE_RETENTION_DAYS="${PPE_EVIDENCE_RETENTION_DAYS:-90}" \
+      -e PPE_DATASET_EXPORT_RETENTION_DAYS="${PPE_DATASET_EXPORT_RETENTION_DAYS:-180}" \
+      ppe-minio /bin/sh -s < "${SCRIPT_DIR}/init-minio-buckets.sh" || die "Failed to initialize MinIO private buckets and ILM policies"
     MINIO_READY=true
     break
   fi
   sleep 2
 done
-[[ "${MINIO_READY}" == "true" ]] || die "MinIO did not become ready in time to configure '${BUCKET_NAME}'."
+[[ "${MINIO_READY}" == "true" ]] || die "MinIO did not become ready in time to configure '${BUCKET_EVIDENCES}', '${BUCKET_MODELS}', '${BUCKET_DATASETS}'."
 
 # ── 9. Build microservice images & run pre-start Prisma migrations ───────────
 log "Building all application container images..."
