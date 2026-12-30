@@ -1,80 +1,124 @@
-# smart-ppe-infra (Smart PPE Monitoring Infrastructure & Orchestration)
+# smart-ppe-infra
 
-> **Trung tâm Điều phối Hạ tầng Dùng chung & API Gateway** cho toàn bộ Hệ thống Giám sát An toàn Lao động Thông minh (**Smart PPE Monitoring Microservices**), chuẩn hóa theo **Tài liệu D08.pdf**.
+**English** | [Tiếng Việt](./README.vi.md)
 
-Tất cả các thao tác: **Tải mã nguồn (Clone)**, **Khởi động hệ thống (1-Click)**, **Điều phối Docker/Node.js**, và **Kiểm thử E2E** đều có thể thực hiện **trực tiếp ngay bên trong thư mục `smart-ppe-infra` này**.
+Infrastructure orchestration, **Traefik v3 API Gateway**, Docker Compose stacks, deployment automation, and centralized **Architecture Decision Records (ADRs)** for the **Smart PPE Monitoring** multi-repo platform.
+
+[![Live Demo](https://img.shields.io/badge/Live_Demo-fe--ppe.vercel.app-0ea5e9?style=flat-square&logo=vercel)](https://fe-ppe.vercel.app)
+[![ADRs](https://img.shields.io/badge/ADRs-5_Accepted-1e293b?style=flat-square)](./docs/adr/README.md)
+[![Gateway](https://img.shields.io/badge/Gateway-Traefik_v3-24A1C1?style=flat-square&logo=traefikproxy&logoColor=white)](./traefik)
 
 ---
 
-## 🏛️ Các Thành Phần Hạ Tầng (Infrastructure Backbone)
+## Architecture Overview
 
-| Thành phần | Công nghệ | Cổng (Host Port) | Vai trò |
+```mermaid
+flowchart LR
+    Client["fe-ppe (Next.js 16)"] --> GW["Traefik v3 Gateway (:80 / :8080)"]
+    GW --> Services["7 Node.js Microservices (:8889-:9999)"]
+    GW --> AI["smart-ppe-ai-service (FastAPI)"]
+    Services --> PG[("PostgreSQL 16<br/>7 Logical DBs")]
+    Services --> Redis[("Redis 7")]
+    Services <--> Kafka[("Apache Kafka KRaft")]
+    AI --> Kafka
+    AI <--> Redis
+    Services --> MinIO[("MinIO S3 (Private)<br/>3 Buckets + ILM")]
+    AI --> MinIO
+```
+
+## Infrastructure Components
+
+| Component | Technology | Default Port | Responsibility |
 | :--- | :--- | :---: | :--- |
-| **API Gateway** | **Traefik v3.3** | `80`, `8080` (Dashboard) | SSL Termination, Rate Limiting, Request ID injection, Routing tới 7 microservices |
-| **Database** | **PostgreSQL 16** | `5433` (mapped 5432) | 6 Logical DBs cô lập (`identity`, `site`, `camera`, `incident`, `notification`, `reporting`) |
-| **Event Bus** | **Apache Kafka (KRaft)** | `9092` (host), `29092` (internal) | Event-Driven Backbone cho các sự kiện vi phạm PPE (`ppe.violation.detected`) |
-| **Kafka UI** | **Provectus Kafka UI** | `8088` | Giao diện trực quan kiểm tra Topics, Partitions, Consumer Groups |
-| **Object Storage**| **MinIO (S3-compatible)**| `9000` (API), `9001` (Console) | Lưu trữ vĩnh viễn hình ảnh snapshot, video clip bằng chứng vi phạm PPE |
-| **Cache & Broker**| **Redis 7 Alpine** | `6379` | TTL Cache, Dynamic RBAC cache invalidation, SSE session management |
+| **API Gateway** | Traefik v3 | `80`, `8080` | TLS termination, rate limiting, `X-Gateway-Secret` injection, internal-route blocking |
+| **Database** | PostgreSQL 16 | `5433` | 7 isolated logical DBs (`identity`, `site`, `camera`, `incident`, `media`, `reporting`, `notification`) with native `uuid_generate_v7()` |
+| **Event Bus** | Apache Kafka (KRaft) | `19092` (host), `29092` (net) | Partitioned async backbone (`ppe.violation.detected`, `ppe.incident.status_changed`, `ppe.auth.revocation_event`, `ppe.catalog.updated`, `ppe.rules.updated`, `ppe.ai_model.deployed`) |
+| **Kafka UI** | Provectus Kafka UI | `8088` | Inspect topics, partitions, consumer groups, and messages |
+| **Object Storage** | MinIO (S3-compatible) | `9000` (API), `9001` (Console) | Private buckets (`ppe-evidences`, `ppe-models`, `ppe-datasets`) with independent ILM lifecycle policies |
+| **Cache & Queues** | Redis 7 Alpine | `6379` | Distributed token revocation timestamps, BullMQ queues, hot-reload Pub/Sub |
+
+> **Credentials & Secrets:** Never use hardcoded passwords in production. Copy `.env.example` to `.env` and set strong values before launching. Database and Redis host ports bind strictly to `127.0.0.1`.
 
 ---
 
-## 🚀 Hướng Dẫn Vận Hành Hệ Thống (Thực hiện trực tiếp tại đây)
+## Multi-Repo Platform Map (11 Repositories)
 
-### Bước 1: Tải mã nguồn 9 dịch vụ vệ tinh (Dành cho thành viên mới)
-Nếu bạn hoặc đồng nghiệp mới clone repo `smart-ppe-infra`, chỉ cần bấm đúp chuột:
-👉 **`clone-all.bat`**
-*(Script sẽ tự động kéo 9 repositories còn lại về thư mục ngang hàng từ GitHub Organization `smart-ppe-monitoring` nhánh `develop`).*
-
----
-
-### Bước 2: Khởi Động Toàn Bộ Hệ Thống (1-Click)
-
-Bạn có 2 lựa chọn khởi động:
-
-#### 👉 Lựa chọn 1: Chế độ Lai 1-Click (Khuyên dùng - Siêu nhẹ RAM & Khởi động tức thì)
-Bấm đúp chuột vào:
-👉 **`start-all.bat`**
-
-- **Cơ chế hoạt động**:
-  1. Tự động kiểm tra và khởi động Docker Desktop nếu chưa chạy.
-  2. Dựng cụm 6 hạ tầng Docker: PostgreSQL (6 DBs), Redis, Kafka KRaft, Kafka UI, MinIO, Traefik Gateway.
-  3. Biên dịch thư viện chia sẻ `@smart-ppe/common`.
-  4. Chạy song song 7 microservices backend Node.js (`identity`, `site`, `camera`, `incident`, `media`, `reporting`, `notification`) và hiển thị trạng thái sẵn sàng.
-- **Dừng hệ thống**: Bấm đúp **`stop-all.bat`**.
+| Repository | Port / Mode | Primary Responsibility |
+| :--- | :---: | :--- |
+| `smart-ppe-infra` | `:80/:8080` | Infrastructure, Traefik gateway, deploy scripts, ADRs & Org Profile templates |
+| [`fe-ppe`](https://github.com/smart-ppe-monitoring/fe-ppe) | `:3000` / Vercel | Next.js 16 operational control plane, live camera studio & Design System |
+| [`smart-ppe-ai-service`](https://github.com/smart-ppe-monitoring/smart-ppe-ai-service) | Worker / `:8000` | YOLO11 + Isolated ByteTrack, Strategy Rule Engine, shared-VRAM multi-model inference |
+| [`smart-ppe-identity-service`](https://github.com/smart-ppe-monitoring/smart-ppe-identity-service) | `:9999` | Auth, RS256 JWKS, 59 RBAC permissions, 2FA, audit logs, maintenance & cron jobs |
+| [`smart-ppe-site-service`](https://github.com/smart-ppe-monitoring/smart-ppe-site-service) | `:8891` | Sites, zones, restricted-area polygons, `SafetyRuleCatalog`, 3-tier policies |
+| [`smart-ppe-camera-service`](https://github.com/smart-ppe-monitoring/smart-ppe-camera-service) | `:8892` | Camera registry, masked RTSP/HLS/`media://` streams, health checks |
+| [`smart-ppe-incident-service`](https://github.com/smart-ppe-monitoring/smart-ppe-incident-service) | `:8893` | Violation lifecycle, True/False Alarm review, evidence integrity, Transactional Outbox |
+| [`smart-ppe-media-service`](https://github.com/smart-ppe-monitoring/smart-ppe-media-service) | `:8890` | Private MinIO presigned URLs, Sharp transforms, BullMQ orphan cleanup |
+| [`smart-ppe-reporting-service`](https://github.com/smart-ppe-monitoring/smart-ppe-reporting-service) | `:8894` | Dynamic compliance stats, CSV/Excel/PDF exports, AI Model Registry & capabilities |
+| [`smart-ppe-notification-service`](https://github.com/smart-ppe-monitoring/smart-ppe-notification-service) | `:8889` | Channel Provider Plugins (`IN_APP`, `EMAIL`, `ZALO_BOT`, `WEBHOOK`) & alert routing |
+| [`smart-ppe-shared-contracts`](https://github.com/smart-ppe-monitoring/smart-ppe-shared-contracts) | Library | Shared DTOs, Zod schemas, error codes, constants & helpers (`@smart-ppe/common`) |
 
 ---
 
-#### 👉 Lựa chọn 2: Chạy 100% trong Docker Desktop
-Nếu bạn muốn toàn bộ 13 containers (6 hạ tầng + 7 microservices) chạy khép kín trong Docker:
+## Quick Start
+
+### 1. Clone Sibling Repositories
+
+```bash
+# Windows (pulls all sibling repos on branch develop)
+./clone-all.bat
+```
+
+### 2. Configure Environment & Gateway
+
+```bash
+cp .env.example .env
+# Populate required secrets in .env (PostgreSQL, Redis, MinIO, GATEWAY_INTERNAL_SECRET, INTERNAL_SERVICE_TOKEN)
+
+# Generate Traefik dynamic routing config
+node scripts/sync-traefik-config.js
+```
+
+### 3. Run the Stack
+
+**Option A — Full Docker Compose (14 containers including AI Worker)**
 ```bash
 docker compose up -d --build
 ```
-- **Dừng toàn bộ container**:
-  ```bash
-  docker compose down
-  ```
+
+**Option B — Hybrid Mode (Lightweight RAM: Docker infra + local Node.js services)**
+```bash
+./start-all.bat
+# Stop everything cleanly:
+./stop-all.bat
+```
+
+### 4. Verify Infrastructure & APIs
+
+- **API Gateway:** `http://localhost:80`
+- **Unified Swagger UI (dev only):** `http://localhost:80/api/docs`
+- **Traefik Dashboard:** `http://localhost:8080`
+- **Kafka UI:** `http://localhost:8088`
+- **MinIO Console:** `http://localhost:9001`
+- **Comprehensive E2E Test:** `./test-all.bat`
 
 ---
 
-### Bước 3: Chạy Kiểm Thử Toàn Diện Hệ Thống (E2E Test)
+## Deployment & Automation
 
-Sau khi hệ thống đã khởi động, bấm đúp chuột vào:
-👉 **`test-all.bat`**
-*(Kịch bản sẽ tự động kiểm tra luồng end-to-end: Đăng nhập Admin, cấp phát quyền RBAC, tạo công trường, tạo zone, thiết lập camera RTSP, đẩy sự kiện vi phạm PPE, upload ảnh chứng cứ lên MinIO, và kiểm tra thông báo thời gian thực).*
-
----
-
-## 🌐 Danh Mục Cổng Truy Cập & Bảng Điều Khiển Quản Trị
-
-* **API Gateway chính**: [http://localhost:80](http://localhost:80)
-* **Traefik Ingress Dashboard**: [http://localhost:8080](http://localhost:8080)
-* **Kafka UI Dashboard**: [http://localhost:8088](http://localhost:8088)
-* **MinIO Object Console**: [http://localhost:9001](http://localhost:9001) *(User: `minio_admin` / Pass: `minio_admin_secret`)*
-* **PostgreSQL Database**: `localhost:5433` *(User: `postgres` / Pass: `postgres_master_dev`)*
+Production runs on an Azure VM behind Traefik TLS termination with automated GitHub Actions CD via `scripts/deploy-service.sh`:
+- Serialized with `flock` to prevent concurrent container rebuild conflicts.
+- Runs `prisma migrate deploy` prior to swapping service containers.
+- Validates container healthchecks, HTTPS `/api/v1/health`, `/minio/health/live`, and private MinIO bucket policies.
+- Reclaims dangling Docker images and build cache automatically when disk usage crosses the safety threshold.
 
 ---
 
-## 📜 Bản Quyền & Tổ Chức
-Đồ án Tốt nghiệp: Hệ thống Giám sát An toàn Lao động Thông minh trên nền tảng Microservices (Chuẩn D08.pdf).  
-GitHub Organization: [smart-ppe-monitoring](https://github.com/smart-ppe-monitoring).
+## Documentation & Templates
+
+- **Architecture Decision Records (ADRs):** [`./docs/adr/README.md`](./docs/adr/README.md)
+  - [ADR-001: Decentralized RS256 JWKS & Distributed Revocation](./docs/adr/001-decentralized-rs256-jwks-and-revocation.md)
+  - [ADR-002: Database-per-Service & Transactional Outbox](./docs/adr/002-database-per-service-and-transactional-outbox.md)
+  - [ADR-003: Data-Driven Safety Rule Catalog & 3-Tier Inheritance](./docs/adr/003-data-driven-safety-rule-catalog-and-inheritance.md)
+  - [ADR-004: Shared-VRAM Multi-Model AI & Isolated ByteTrack](./docs/adr/004-shared-vram-multi-model-ai-and-isolated-bytetrack.md)
+  - [ADR-005: Defense-in-Depth Security Hardening](./docs/adr/005-defense-in-depth-security-hardening.md)
+- **GitHub Organization Profile Templates:** [`./docs/github-org-profile/`](./docs/github-org-profile/) (ready to push to `smart-ppe-monitoring/.github`)
