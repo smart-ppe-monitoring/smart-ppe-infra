@@ -1,6 +1,6 @@
 # Architecture Decision Records (ADRs)
 
-> **Tóm tắt tiếng Việt:** Thư mục này lưu giữ 5 Quyết định Kiến trúc cốt lõi của hệ thống **Smart PPE Monitoring**, giải thích bối cảnh, phương án được chọn, sự đánh đổi kỹ thuật (trade-offs) và vị trí triển khai thực tế trong mã nguồn.
+> **Tóm tắt tiếng Việt:** Thư mục này lưu giữ 6 Quyết định Kiến trúc cốt lõi của hệ thống **Smart PPE Monitoring**, giải thích bối cảnh, phương án được chọn, sự đánh đổi kỹ thuật (trade-offs) và vị trí triển khai thực tế trong mã nguồn.
 
 This directory documents the foundational architectural decisions behind the **Smart PPE Monitoring** multi-repo platform. Each record captures the problem context, the chosen design, explicit trade-offs, and direct references to the implementing repositories.
 
@@ -13,6 +13,7 @@ This directory documents the foundational architectural decisions behind the **S
 | [ADR-003](./003-data-driven-safety-rule-catalog-and-inheritance.md) | Data-Driven Safety Rule Catalog & 3-Tier Policy Inheritance | Accepted | Site, Reporting, Incident, AI, Frontend |
 | [ADR-004](./004-shared-vram-multi-model-ai-and-isolated-bytetrack.md) | Shared-VRAM Multi-Model AI Pipeline & Isolated ByteTrack | Accepted | AI Service, Infra |
 | [ADR-005](./005-defense-in-depth-security-hardening.md) | Defense-in-Depth Security Hardening (OWASP Top 10:2025 & API:2023) | Accepted | Gateway, All Services, Storage, Frontend |
+| [ADR-006](./006-observability-tracing-metrics-and-benchmarking.md) | Lightweight Distributed Tracing, Prometheus Metrics & k6 Benchmarking | Accepted | Shared Contracts, All Services, AI, Infra |
 
 ## Format
 

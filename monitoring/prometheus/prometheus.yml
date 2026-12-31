@@ -1,0 +1,50 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  scrape_timeout: 10s
+
+scrape_configs:
+  - job_name: traefik
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["traefik:8082"]
+
+  - job_name: identity-service
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["identity-service:9999"]
+
+  - job_name: site-service
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["site-service:8891"]
+
+  - job_name: camera-service
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["camera-service:8892"]
+
+  - job_name: incident-service
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["incident-service:8893"]
+
+  - job_name: media-service
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["media-service:8890"]
+
+  - job_name: reporting-service
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["reporting-service:8894"]
+
+  - job_name: notification-service
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["notification-service:8889"]
+
+  - job_name: ai-service
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["ai-service:8000"]

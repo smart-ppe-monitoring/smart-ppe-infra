@@ -1,0 +1,74 @@
+# =============================================================================
+# SMART PPE MONITORING — LIGHTWEIGHT OBSERVABILITY OVERLAY (LOCAL)
+# =============================================================================
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d
+# Access:
+#   Prometheus: http://127.0.0.1:9090
+#   Grafana:    http://127.0.0.1:3001 (default admin/admin or GRAFANA_ADMIN_*)
+# =============================================================================
+
+volumes:
+  ppe_prometheus_data:
+    driver: local
+  ppe_grafana_data:
+    driver: local
+
+services:
+  ppe-prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: ppe_prometheus
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+      - "--storage.tsdb.retention.size=512MB"
+      - "--web.enable-lifecycle"
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ppe_prometheus_data:/prometheus
+    networks:
+      - ppe_infra_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9090/-/healthy || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  ppe-grafana:
+    image: grafana/grafana-oss:11.3.1
+    container_name: ppe_grafana
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    ports:
+      - "127.0.0.1:3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ppe_grafana_data:/var/lib/grafana
+    depends_on:
+      ppe-prometheus:
+        condition: service_healthy
+    networks:
+      - ppe_infra_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health | grep -q ok || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s

@@ -126,3 +126,17 @@ Sau khi deploy Vercel xong, nếu URL thật của Vercel khác `https://fe-ppe.
   - `AZURE_VM_SSH_KNOWN_HOSTS` *(tùy chọn khuyến nghị)*: cặp khóa host công khai (`ssh-ed25519` / `ssh-rsa`) để ghim khóa máy chủ khi kết nối SSH
 - **Deploy thủ công 1-click trên GitHub**:
   Vào `smart-ppe-infra` → tab **Actions** → workflow **CI/CD** → **Run workflow**, chọn `target` (`infra`, `all`, hoặc tên 1 microservice bất kỳ).
+
+---
+
+## 7. Giám sát Production (Prometheus & Grafana nhẹ)
+
+- **Nguyên tắc bảo mật**:
+  - `ppe-prometheus` và toàn bộ endpoint `/metrics` (bao gồm Traefik `:8082`, 7 Node services và `ai-service:8000`) **chỉ chạy nội bộ** trong Docker network `ppe_infra_net` — KHÔNG mở port ra Internet.
+  - `ppe-grafana` chỉ bind `127.0.0.1:3001` trên Azure VM (đã tắt đăng ký và truy cập ẩn danh, mật khẩu `GRAFANA_ADMIN_PASSWORD` tự sinh trong `.env.prod`).
+- **Truy cập Grafana qua SSH tunnel**:
+  ```bash
+  ssh -L 3001:127.0.0.1:3001 -i <duong-dan-key.pem> azureuser@smart-ppe-api.eastasia.cloudapp.azure.com
+  ```
+  Sau đó mở trình duyệt tại `http://localhost:3001` để xem 2 dashboard đã nạp sẵn (*Smart PPE — System Overview & HTTP RED* và *Smart PPE — Event Pipeline, Outbox & AI Vision*).
+- **Tùy chọn mở tạm route HTTPS `/grafana` khi demo**: chỉ bật khi thực sự cần, đặt `GRAFANA_ROOT_URL=https://smart-ppe-api.eastasia.cloudapp.azure.com/grafana` và `GRAFANA_SERVE_FROM_SUB_PATH=true`, gắn router Traefik có middleware `security-headers` + `admin-ops-ratelimit`, và tắt lại sau buổi demo.

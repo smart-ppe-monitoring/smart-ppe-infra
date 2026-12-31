@@ -25,6 +25,7 @@ accessLog:
       defaultMode: drop
       names:
         X-Request-Id: keep
+        X-Trace-Id: keep
         X-Forwarded-For: keep
         User-Agent: keep
 
@@ -59,10 +60,21 @@ entryPoints:
       tls:
         certResolver: letsencrypt
 
+  # Internal-only Prometheus metrics endpoint (NOT exposed in docker-compose ports)
+  metrics:
+    address: ":8082"
+
 providers:
   file:
     filename: "/etc/traefik/dynamic.yml"
     watch: true
+
+metrics:
+  prometheus:
+    entryPoint: metrics
+    addEntryPointsLabels: true
+    addServicesLabels: true
+    addRoutersLabels: true
 
 certificatesResolvers:
   letsencrypt:

@@ -116,3 +116,28 @@ Production chạy trên Azure VM sau Traefik TLS và triển khai tự động q
 
 - **Architecture Decision Records (ADRs):** [`./docs/adr/README.md`](./docs/adr/README.md)
 - **Mẫu GitHub Organization Profile:** [`./docs/github-org-profile/`](./docs/github-org-profile/)
+
+---
+
+## Giám sát (Observability) & Benchmark Hiệu năng
+
+Toàn bộ 7 Node.js microservices, `smart-ppe-ai-service` (Python) và Traefik v3 tích hợp lớp giám sát nhẹ (chi tiết tại [ADR-006](./docs/adr/006-observability-tracing-metrics-and-benchmarking.md)):
+
+- **Trace ID phân tán:** Chuẩn UUIDv7 (`x-trace-id` / `x-request-id`) xuyên suốt HTTP M2M (`AsyncLocalStorage` / `contextvars`), Transactional Outbox (`_traceId`), Kafka envelope/headers và bản ghi DLQ.
+- **Structured JSON Logging:** Log JSON một dòng không phụ thuộc thư viện nặng, tự động gắn `traceId` và che giấu dữ liệu nhạy cảm (token, secret, query params, thông tin RTSP).
+- **Prometheus & Grafana nạp sẵn (~186 MiB RAM tổng):** Scrape `/metrics` nội bộ (`9/9` targets: Traefik + 7 Node services + AI service) kèm 2 dashboard Grafana dựng sẵn (*System Overview & HTTP RED*, *Event Pipeline, Outbox & AI Vision*). Trên Production, Grafana chỉ bind `127.0.0.1:3001` để truy cập qua SSH tunnel.
+
+```bash
+# Khởi chạy local kèm Prometheus (127.0.0.1:9090) & Grafana (127.0.0.1:3001)
+docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d
+```
+
+### Tóm tắt Kết quả Benchmark k6 Thực đo (Local Docker, `ppe_infra_net`)
+
+| Kịch bản | Số request | RPS | P50 | P95 | Tỷ lệ lỗi | Echo Trace ID |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **01 — Read-Heavy & RS256 JWKS Offline** | 2,214 | 43.91/s | 19.85 ms | 159.90 ms | 0.00% | 100.00% |
+| **02 — AI Violation Ingestion & Dedup Burst** | 312 | 15.32/s | 70.73 ms | 1,102.87 ms | 0.00% (`281` tạo mới / `29` dedup) | 100.00% |
+| **03 — Mixed Stress (80% Read / 20% Ingest)** | 2,914 | 57.94/s | 24.35 ms (2xx) | 203.18 ms (2xx) | Ingest 0.00% / Read chỉ chạm 429 (0 lỗi 5xx) | 100.00% |
+
+Chi tiết đầy đủ, snapshot CPU/RAM từng container, phân tích điểm nghẽn và lệnh chạy lại: [`./benchmarks/RESULTS.md`](./benchmarks/RESULTS.md).

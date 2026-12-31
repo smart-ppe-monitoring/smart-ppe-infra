@@ -122,3 +122,28 @@ Production runs on an Azure VM behind Traefik TLS termination with automated Git
   - [ADR-004: Shared-VRAM Multi-Model AI & Isolated ByteTrack](./docs/adr/004-shared-vram-multi-model-ai-and-isolated-bytetrack.md)
   - [ADR-005: Defense-in-Depth Security Hardening](./docs/adr/005-defense-in-depth-security-hardening.md)
 - **GitHub Organization Profile Templates:** [`./docs/github-org-profile/`](./docs/github-org-profile/) (ready to push to `smart-ppe-monitoring/.github`)
+
+---
+
+## Observability & Performance Benchmarks
+
+Every Node.js microservice, `smart-ppe-ai-service` (Python), and Traefik v3 share a lightweight observability layer documented in [ADR-006](./docs/adr/006-observability-tracing-metrics-and-benchmarking.md):
+
+- **Distributed Trace ID:** Time-ordered UUIDv7 correlation ID (`x-trace-id` / `x-request-id`) propagated via `AsyncLocalStorage` (Node.js), `contextvars` (Python), M2M HTTP headers, Transactional Outbox payloads (`_traceId`), Kafka envelopes/headers, and DLQ records.
+- **Structured JSON Logging:** Zero-dependency single-line JSON logs enriched with `traceId` and recursive redaction of secrets, tokens, query params, and RTSP credentials.
+- **Prometheus & Provisioned Grafana (~186 MiB RAM combined):** Internal-only `/metrics` scraping (`9/9` targets: Traefik + 7 Node services + AI service) with two pre-built Grafana dashboards (*System Overview & HTTP RED*, *Event Pipeline, Outbox & AI Vision*). Production Grafana binds strictly to `127.0.0.1:3001` for SSH tunnel access.
+
+```bash
+# Local stack + lightweight Prometheus (127.0.0.1:9090) & Grafana (127.0.0.1:3001)
+docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d
+```
+
+### Real k6 Benchmark Summary (Local Docker, `ppe_infra_net`)
+
+| Scenario | Requests | RPS | P50 | P95 | Error Rate | Trace ID Echo |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **01 — Read-Heavy & Offline RS256 JWKS** | 2,214 | 43.91/s | 19.85 ms | 159.90 ms | 0.00% | 100.00% |
+| **02 — AI Violation Ingestion & Dedup Burst** | 312 | 15.32/s | 70.73 ms | 1,102.87 ms | 0.00% (`281` created / `29` deduped) | 100.00% |
+| **03 — Mixed Stress (80% Read / 20% Ingest)** | 2,914 | 57.94/s | 24.35 ms (2xx) | 203.18 ms (2xx) | Ingest 0.00% / Read 429 limit only (0 5xx) | 100.00% |
+
+Full metrics, container CPU/RAM snapshot, bottleneck analysis, and reproduction steps: [`./benchmarks/RESULTS.md`](./benchmarks/RESULTS.md).

@@ -86,6 +86,7 @@ http:
           - "Accept"
           - "Origin"
           - "X-Request-Id"
+          - "X-Trace-Id"
           - "X-Client-Version"
           - "Range"
           - "Cache-Control"
@@ -95,6 +96,7 @@ http:
         accessControlExposeHeaders:
           - "Content-Disposition"
           - "X-Request-Id"
+          - "X-Trace-Id"
           - "X-RateLimit-Limit"
           - "X-RateLimit-Remaining"
           - "X-RateLimit-Reset"
@@ -127,6 +129,7 @@ http:
           - "Accept"
           - "Origin"
           - "X-Request-Id"
+          - "X-Trace-Id"
           - "X-Client-Version"
           - "Range"
           - "Cache-Control"
@@ -144,6 +147,7 @@ http:
           - "Content-Disposition"
           - "X-Live-Max-Sessions"
           - "X-Request-Id"
+          - "X-Trace-Id"
         accessControlAllowOriginList:
           - "http://localhost:3000"
           - "http://127.0.0.1:3000"
