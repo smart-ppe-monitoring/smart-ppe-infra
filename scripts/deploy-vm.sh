@@ -20,7 +20,7 @@ ENV_EXAMPLE="${INFRA_DIR}/.env.prod.example"
 ENV_FILE="${INFRA_DIR}/.env.prod"
 COMPOSE_FILE="${INFRA_DIR}/docker-compose.prod.yml"
 GIT_ORG="https://github.com/smart-ppe-monitoring"
-GIT_BRANCH="${GIT_BRANCH:-develop}"
+GIT_BRANCH="${GIT_BRANCH:-main}"
 
 SIBLING_REPOS=(
   "smart-ppe-identity-service"
@@ -111,9 +111,8 @@ if [[ "${SKIP_PULL}" == "false" ]]; then
     target="${WORKSPACE_DIR}/${repo}"
     if [[ -d "${target}/.git" ]]; then
       log "Pulling ${repo}..."
-      git -C "${target}" fetch origin "${GIT_BRANCH}"
-      git -C "${target}" checkout "${GIT_BRANCH}"
-      git -C "${target}" pull --ff-only origin "${GIT_BRANCH}"
+      git -C "${target}" fetch origin "${GIT_BRANCH}:refs/remotes/origin/${GIT_BRANCH}"
+      git -C "${target}" checkout -B "${GIT_BRANCH}" "origin/${GIT_BRANCH}"
     else
       log "Cloning ${repo}..."
       git clone -b "${GIT_BRANCH}" "${GIT_ORG}/${repo}.git" "${target}"
@@ -157,6 +156,19 @@ set -a
 # shellcheck disable=SC1090
 source "${ENV_FILE}"
 set +a
+
+if [[ -z "${GRAFANA_ADMIN_PASSWORD:-}" ]]; then
+  GRAFANA_ADMIN_PASSWORD="$(openssl rand -hex 16)"
+  {
+    echo ""
+    echo "# Auto-generated Grafana admin credentials"
+    grep -q '^GRAFANA_ADMIN_USER=' "${ENV_FILE}" || echo "GRAFANA_ADMIN_USER=admin"
+    echo "GRAFANA_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}"
+  } >> "${ENV_FILE}"
+  export GRAFANA_ADMIN_USER="${GRAFANA_ADMIN_USER:-admin}"
+  export GRAFANA_ADMIN_PASSWORD
+  log "Auto-generated missing GRAFANA_ADMIN_PASSWORD in ${ENV_FILE}."
+fi
 
 [[ -n "${API_DOMAIN:-}" ]] || die "API_DOMAIN is required in .env.prod"
 [[ -n "${FRONTEND_URL:-}" ]] || die "FRONTEND_URL is required in .env.prod"

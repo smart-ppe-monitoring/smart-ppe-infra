@@ -36,7 +36,7 @@ WORKSPACE_DIR="$(cd "${INFRA_DIR}/.." && pwd)"
 
 ENV_FILE="${INFRA_DIR}/.env.prod"
 COMPOSE_FILE="${INFRA_DIR}/docker-compose.prod.yml"
-GIT_BRANCH="${GIT_BRANCH:-develop}"
+GIT_BRANCH="${GIT_BRANCH:-main}"
 LOCK_FILE="/tmp/smart-ppe-deploy.lock"
 
 exec 200>"${LOCK_FILE}"
@@ -51,6 +51,19 @@ set -a
 # shellcheck disable=SC1090
 source "${ENV_FILE}"
 set +a
+
+if [[ -z "${GRAFANA_ADMIN_PASSWORD:-}" ]]; then
+  GRAFANA_ADMIN_PASSWORD="$(openssl rand -hex 16)"
+  {
+    echo ""
+    echo "# Auto-generated Grafana admin credentials"
+    grep -q '^GRAFANA_ADMIN_USER=' "${ENV_FILE}" || echo "GRAFANA_ADMIN_USER=admin"
+    echo "GRAFANA_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}"
+  } >> "${ENV_FILE}"
+  export GRAFANA_ADMIN_USER="${GRAFANA_ADMIN_USER:-admin}"
+  export GRAFANA_ADMIN_PASSWORD
+  log "Auto-generated missing GRAFANA_ADMIN_PASSWORD in ${ENV_FILE}."
+fi
 
 [[ -n "${API_DOMAIN:-}" ]] || die "API_DOMAIN is required in .env.prod"
 [[ -n "${FRONTEND_URL:-}" ]] || die "FRONTEND_URL is required in .env.prod"
@@ -84,9 +97,8 @@ pull_repo() {
   local repo_dir="$1"
   [[ -d "${repo_dir}/.git" ]] || die "Repository not found: ${repo_dir}"
   log "Pulling $(basename "${repo_dir}") (${GIT_BRANCH})..."
-  git -C "${repo_dir}" fetch origin "${GIT_BRANCH}"
-  git -C "${repo_dir}" checkout "${GIT_BRANCH}"
-  git -C "${repo_dir}" pull --ff-only origin "${GIT_BRANCH}"
+  git -C "${repo_dir}" fetch origin "${GIT_BRANCH}:refs/remotes/origin/${GIT_BRANCH}"
+  git -C "${repo_dir}" checkout -B "${GIT_BRANCH}" "origin/${GIT_BRANCH}"
 }
 
 ensure_satellite_pubkey() {

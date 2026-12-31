@@ -2,7 +2,7 @@ name: CI/CD
 
 on:
   push:
-    branches: [develop]
+    branches: [main, develop]
   pull_request:
     branches: [develop, main]
   workflow_dispatch:
@@ -93,7 +93,7 @@ jobs:
   deploy:
     name: Deploy Infra / Target to Azure VM
     needs: ci
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/develop') || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     concurrency:
@@ -150,7 +150,7 @@ jobs:
             -o ServerAliveInterval=30 \
             -o ServerAliveCountMax=60 \
             "${AZURE_VM_USER}@${AZURE_VM_HOST}" \
-            "git -C ~/smart-ppe/smart-ppe-infra fetch origin develop && git -C ~/smart-ppe/smart-ppe-infra checkout develop && git -C ~/smart-ppe/smart-ppe-infra pull --ff-only origin develop && bash ~/smart-ppe/smart-ppe-infra/scripts/deploy-service.sh '${DEPLOY_TARGET}'"
+            "git -C ~/smart-ppe/smart-ppe-infra fetch origin main:refs/remotes/origin/main && git -C ~/smart-ppe/smart-ppe-infra checkout -B main origin/main && bash ~/smart-ppe/smart-ppe-infra/scripts/deploy-service.sh '${DEPLOY_TARGET}'"
 
       - name: Clean up SSH key
         if: always()

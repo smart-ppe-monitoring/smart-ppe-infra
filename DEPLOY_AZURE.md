@@ -100,10 +100,10 @@ Sau khi deploy Vercel xong, nếu URL thật của Vercel khác `https://fe-ppe.
 
 ## 5. Khi sau này mua Domain riêng hoặc cập nhật code
 
-- **Cập nhật code mới từ nhánh `develop`**:
+- **Cập nhật code mới từ nhánh `main`**:
   ```bash
   cd ~/smart-ppe/smart-ppe-infra
-  git pull origin develop
+  git pull origin main
   bash scripts/deploy-vm.sh
   ```
 - **Gắn Domain riêng sau này**:
@@ -116,7 +116,7 @@ Sau khi deploy Vercel xong, nếu URL thật của Vercel khác `https://fe-ppe.
 ## 6. CI/CD tự động qua GitHub Actions
 
 - **Nhánh kích hoạt Production**:
-  - **10 repositories Backend / AI / Contracts / Infra** (`smart-ppe-*`): push vào nhánh `develop` tự động chạy CI (typecheck, build, unit/regression tests), nếu đạt sẽ deploy riêng đúng service vừa thay đổi lên Azure VM qua SSH bằng `scripts/deploy-service.sh` (khóa `flock` chống đụng độ khi push nhiều repo cùng lúc).
+  - **Toàn bộ 10 repositories Backend / AI / Contracts / Infra** (`smart-ppe-*`): CI chạy trên cả `main` và `develop`; push/merge vào nhánh `main` tự động deploy riêng đúng service vừa thay đổi lên Azure VM qua SSH bằng `scripts/deploy-service.sh` (khóa `flock` chống đụng độ khi push nhiều repo cùng lúc).
   - **Frontend (`fe-ppe`)**: CI chạy trên cả `main` và `develop`; Vercel tự động deploy Production khi push/merge vào nhánh `main`.
 - **Cấu hình GitHub Organization Secrets (chỉ 1 lần cho cả tổ chức `smart-ppe-monitoring`)**:
   Vào **GitHub Organization Settings → Secrets and variables → Actions** (`https://github.com/organizations/smart-ppe-monitoring/settings/secrets/actions`), chọn repository access **All repositories** và thêm:
