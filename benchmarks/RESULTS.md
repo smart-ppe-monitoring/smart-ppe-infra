@@ -40,7 +40,7 @@ Resource snapshot captured via `docker stats --no-stream` immediately after Scen
 | Scenario | VUs / Duration | Requests | RPS | P50 | P90 | P95 | Max | Error Rate | Trace ID Echo |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **01 — Read-Heavy & Offline RS256 JWKS** (via Traefik) | 0→30 VUs / 50s | 2,214 | 43.91/s | 19.85 ms | 117.78 ms | **159.90 ms** | 596.43 ms | **0.00%** | **100.00%** (2,213/2,213) |
-| **02 — AI Violation Ingestion & Dedup Burst** (M2M internal) | 5 uniq + 10×3 dup / 20s | 312 | 15.32/s | 70.73 ms | 577.94 ms | **1,102.87 ms** | 1,379.11 ms | **0.00%** | **100.00%** (310/310) |
+| **02 — AI Violation Ingestion & Dedup Burst** (M2M internal, Redis fast-path) | 5 uniq + 10×3 dup / 20s | 335 | 16.43/s | 87.97 ms | 288.65 ms | **420.92 ms** *(was 1,102.87 ms)* | 617.43 ms | **0.00%** | **100.00%** (333/333) |
 | **03 — Mixed Stress (80% Read / 20% Ingest)** | 0→40 VUs / 50s | 2,914 | 57.94/s | 3.80 ms (all) / 24.35 ms (2xx) | 62.58 ms | **129.71 ms** (all) / 203.18 ms (2xx) | 453.37 ms | Ingest **0.00%** / Read **67.93% (429 only)** | **100.00%** (2,912/2,912) |
 
 ---
@@ -52,13 +52,25 @@ Resource snapshot captured via `docker stats --no-stream` immediately after Scen
 - All thresholds passed: `http_req_duration p(95)=159.90ms < 250ms`, `http_req_failed=0.00% < 1%`, `trace_id_echoed_rate=100.00%`.
 - `62.37 MB` transferred at `1.24 MB/s` with zero calls back to `identity-service` per request.
 
-### Scenario 02 — AI Violation Ingestion & Concurrent Deduplication
-- **Sub-flow A (unique events)**: `280` unique violation events ingested.
-- **Sub-flow B (parallel duplicate burst)**: `10 VUs × 3 iterations = 30` concurrent requests sharing the same `eventId`.
-- **Exact Idempotency Outcome**:
-  - `incidents_created_total = 281` (`280` unique + `1` winning duplicate).
-  - `incidents_deduplicated_total = 29` (`29/29` concurrent retries deduplicated cleanly with `0` HTTP 500s and `0` duplicate DB records).
-- P95 latency (`1,102.87 ms`) exceeded the aggressive `500 ms` target during the simultaneous duplicate burst because each ingestion executes a synchronous PostgreSQL transaction inserting `incidents`, `evidences`, and `outbox_events` with unique-constraint contention on the shared `violationId`.
+### Scenario 02 — AI Violation Ingestion & Concurrent Deduplication (Before vs After Redis `SET NX EX`)
+- **Baseline (PostgreSQL `UNIQUE(violation_id)` only, Run `20261231154755`)**:
+  - `312` requests (`15.32/s`), `281` created (`280` unique + `1` winning duplicate), `29` deduplicated via DB transaction contention.
+  - `P90 = 577.94 ms`, `P95 = 1,102.87 ms` (threshold `< 500 ms` **FAIL**), `Max = 1,379.11 ms`.
+- **After Redis `SET NX EX` Fast-Path (`smart-ppe-incident-service`, Run `20261231165700`)**:
+  - `335` requests (`16.43/s`, **+7.2%**), `304` created (`303` unique + `1` winning duplicate), `29` deduplicated **entirely in Redis RAM** (`duplicate_burst` 30/30 finished in **0.3s**).
+  - Live Prometheus counters (`ppe_incident_dedup_cache_total`): `miss_claimed=304`, `hit_inflight=9`, `hit_cached=20`, `bypass=0`, `error=0`.
+  - All thresholds **PASS** (`p(95)=420.92ms < 500ms`, `http_req_failed=0.00% < 2%`, `trace_id_echoed_rate=100.00%`).
+
+| Metric | Before (DB-only) | After (Redis `SET NX EX`) | Change |
+| :--- | :---: | :---: | :---: |
+| Requests / Throughput | 312 (`15.32/s`) | **335 (`16.43/s`)** | **+7.2% RPS** |
+| P50 Latency | 70.73 ms | 87.97 ms | +17.24 ms (unique DB write variance) |
+| P90 Latency | 577.94 ms | **288.65 ms** | **-50.1%** |
+| P95 Latency | 1,102.87 ms | **420.92 ms** | **-61.8%** |
+| Max Latency | 1,379.11 ms | **617.43 ms** | **-55.2%** |
+| Threshold `p(95)<500ms` | ❌ FAIL | **✅ PASS** | Resolved |
+| Error Rate / Trace Echo | 0.00% / 100.00% | **0.00% / 100.00%** | Preserved |
+| Cleanup (`benchmark-k6`) | `736` rows deleted (suite) | `304` rows deleted (`0` remaining) | Verified |
 
 ### Scenario 03 — Mixed Stress & Rate-Limiter Behavior
 - **Ingestion path (`kind:ingest`)**: `455` requests, **0.00% errors**.
@@ -69,7 +81,7 @@ Resource snapshot captured via `docker stats --no-stream` immediately after Scen
 
 ## Bottleneck Analysis & Next Optimization Steps
 
-1. **Synchronous Outbox + Evidence Transaction Contention (`incident-service`)**: Under concurrent duplicate bursts, `P95` spiked to `1,102.87 ms`. Adding a short-TTL Redis `SET NX EX` fast-path dedup cache in front of PostgreSQL would reject duplicate bursts in `<5 ms` before opening a DB transaction.
+1. **✅ Implemented & Verified — Redis `SET NX EX` Fast-Path Deduplication (`incident-service`)**: Added `ViolationDedupCache` (`ppe:dedup:violation:<id>`) with `PENDING` inflight claiming (`EX 30 NX`), JSON summary caching (`EX 300`), error rollback (`DEL`), fail-open fallback to PostgreSQL `UNIQUE(violation_id)`, and Prometheus counter `ppe_incident_dedup_cache_total`. Scenario 02 `P95` dropped **-61.8%** (`1,102.87 ms` → **`420.92 ms`**) and `Max` dropped **-55.2%** (`1,379.11 ms` → **`617.43 ms`**), passing the `< 500 ms` threshold.
 2. **Async Outbox Relay Spike (`ppe_kafka` CPU 69.29%)**: Immediately after ~736 events were committed, `OutboxWorker` flushed the backlog to Kafka cleanly, confirming durability with zero message loss. Tuning batch size and broker linger/compression (`lz4`/`snappy`) can lower Kafka CPU spikes at higher throughput.
 3. **Single-IP Benchmark vs Real Traffic**: To measure raw Node.js + PostgreSQL read ceiling above `3,000 req / 15 min`, run Scenario 03 against a dedicated staging profile with relaxed `RATE_LIMIT_MAX_REQUESTS` (never disabled in production).
 

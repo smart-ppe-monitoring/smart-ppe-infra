@@ -143,7 +143,7 @@ docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d
 | Scenario | Requests | RPS | P50 | P95 | Error Rate | Trace ID Echo |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **01 — Read-Heavy & Offline RS256 JWKS** | 2,214 | 43.91/s | 19.85 ms | 159.90 ms | 0.00% | 100.00% |
-| **02 — AI Violation Ingestion & Dedup Burst** | 312 | 15.32/s | 70.73 ms | 1,102.87 ms | 0.00% (`281` created / `29` deduped) | 100.00% |
+| **02 — AI Violation Ingestion & Dedup Burst** | 335 | 16.43/s | 87.97 ms | **420.92 ms** *(was 1,102.87 ms)* | 0.00% (`304` created / `29` deduped in Redis) | 100.00% |
 | **03 — Mixed Stress (80% Read / 20% Ingest)** | 2,914 | 57.94/s | 24.35 ms (2xx) | 203.18 ms (2xx) | Ingest 0.00% / Read 429 limit only (0 5xx) | 100.00% |
 
 Full metrics, container CPU/RAM snapshot, bottleneck analysis, and reproduction steps: [`./benchmarks/RESULTS.md`](./benchmarks/RESULTS.md).
